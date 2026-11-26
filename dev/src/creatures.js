@@ -50,8 +50,8 @@ export function drawCreature(g, speciesId, x, y, st) {
     sx = 1.18;
     sy = 0.66;
   } else if (pose === 'run') {
-    bob = Math.abs(Math.sin(t * 0.35)) * 1.2;
-    tilt = 0.08;
+    bob = Math.abs(Math.sin(t * (st.dash ? 0.5 : 0.35))) * 1.2;
+    tilt = st.dash ? 0.2 : 0.08;
   } else if (pose === 'idle') {
     sy = 1 + Math.sin(t * 0.06) * 0.025;
   } else if (pose === 'dance') {
@@ -148,7 +148,7 @@ export function drawCreature(g, speciesId, x, y, st) {
     let a1 = 0;
     let a2 = 0;
     if (pose === 'run') {
-      a1 = Math.sin(t * 0.35) * 0.9;
+      a1 = Math.sin(t * (st.dash ? 0.5 : 0.35)) * (st.dash ? 1.2 : 0.9);
       a2 = -a1;
     } else if (pose === 'jump') {
       a1 = -0.5;

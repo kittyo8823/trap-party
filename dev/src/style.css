@@ -32,10 +32,14 @@ body:not([data-phase='lobby']):not([data-phase='race']) #touch { display: none; 
 @keyframes rip { from { transform: scale(0.3); opacity: 1; } to { transform: scale(1.2); opacity: 0; } }
 .btn { position: absolute; z-index: 2; display: grid; place-items: center; background: var(--paper); color: var(--ink); font-size: 12px; touch-action: none; box-shadow: 2px 3px 0 rgba(40,30,30,0.25); }
 .btn.on { background: var(--yellow); transform: scale(0.92) rotate(-3deg); }
-.btn-punch { right: calc(16px + env(safe-area-inset-right)); bottom: 16px; width: 58px; height: 58px; border-radius: 55% 45% 52% 48% / 47% 55% 45% 53%; transform: rotate(4deg); }
-.btn-emote { right: calc(84px + env(safe-area-inset-right)); bottom: 12px; width: 50px; height: 50px; font-size: 10px; white-space: nowrap; border-radius: 46% 54% 48% 52% / 54% 47% 53% 46%; transform: rotate(-5deg); }
+.btn-punch { right: calc(96px + env(safe-area-inset-right)); bottom: 14px; width: 54px; height: 54px; border-radius: 55% 45% 52% 48% / 47% 55% 45% 53%; transform: rotate(4deg); }
+.btn-emote { right: calc(24px + env(safe-area-inset-right)); bottom: 98px; width: 46px; height: 46px; font-size: 10px; white-space: nowrap; border-radius: 46% 54% 48% 52% / 54% 47% 53% 46%; transform: rotate(-5deg); }
+.btn-dash { right: calc(16px + env(safe-area-inset-right)); bottom: 12px; width: 72px; height: 72px; font-size: 13px; background: #f8dfa0; border-radius: 52% 48% 46% 54% / 48% 54% 46% 52%; transform: rotate(-3deg); }
+.btn-dash.on { background: var(--yellow); transform: scale(0.94) rotate(-6deg); }
+.btn-dash.fl { transform: translateY(-8px) scale(0.94) rotate(-6deg); }
+.btn-dash::after { content: '↑ではじくとジャンプ'; position: absolute; bottom: -12px; left: 50%; transform: translateX(-50%); font-size: 8px; white-space: nowrap; color: rgba(255,255,255,0.75); text-shadow: 1px 1px 0 rgba(0,0,0,0.4); }
 body.nopunch .btn-punch { display: none; }
-body.nopunch .btn-emote { right: calc(16px + env(safe-area-inset-right)); }
+body.nopunch .btn-emote { right: calc(100px + env(safe-area-inset-right)); bottom: 16px; }
 
 /* ---- 上の帯 ---- */
 #ui { position: fixed; inset: 0; z-index: 10; pointer-events: none; }
@@ -54,9 +58,10 @@ body.nopunch .btn-emote { right: calc(16px + env(safe-area-inset-right)); }
 #panel { position: absolute; inset: 0; }
 .hint2, .note { font-size: 12px; padding: 2px 12px; white-space: nowrap; }
 .note { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%) rotate(-1deg); font-size: 14px; padding: 4px 16px; }
-.lobbywrap { position: absolute; bottom: 8px; left: 50%; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.lobbywrap { position: absolute; bottom: 8px; right: calc(176px + env(safe-area-inset-right)); max-width: calc(100vw - 186px - env(safe-area-inset-right)); display: flex; flex-direction: column; align-items: center; gap: 4px; }
 .hint2 { transform: rotate(-1deg); }
-.lobbybar { display: flex; gap: 6px; align-items: center; padding: 5px 7px; transform: rotate(0.6deg); }
+.lobbybar { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 5px; align-items: center; padding: 5px 7px; transform: rotate(0.6deg); }
+.lobbybar .sbtn, .lobbybar .code { font-size: 12px; padding: 5px 9px; }
 
 /* マーカーで塗ったボタン */
 .sbtn, .code, .pbtn, .big { background: var(--paper2); padding: 6px 12px; font-size: 13px; white-space: nowrap; border-radius: 14px 5px 12px 6px / 6px 12px 5px 14px; transition: transform 0.1s; }

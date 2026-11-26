@@ -2,7 +2,7 @@
 export class Input {
   constructor(root) {
     this.keys = new Set();
-    this.touch = { left: false, right: false, down: false, jump: false, punch: false, emote: false, next: false };
+    this.touch = { left: false, right: false, down: false, jump: false, punch: false, emote: false, next: false, dash: false };
     this.prevJump = false;
     this.prev = {};
     addEventListener('keydown', (e) => {
@@ -94,10 +94,50 @@ export class Input {
         this.touch[k] = false;
         b.classList.remove('on');
       };
-      b.addEventListener('pointerdown', on);
+      b.addEventListener('pointerdown', (e) => {
+        on(e);
+        try {
+          b.setPointerCapture(e.pointerId);
+        } catch {
+          /* 無視 */
+        }
+      });
       b.addEventListener('pointerup', off);
       b.addEventListener('pointercancel', off);
-      b.addEventListener('pointerleave', off);
+    }
+    // ダッシュボタン：押したまま指を上にはじくとジャンプ（ダッシュは続く）
+    const dash = root.querySelector('[data-btn="dash"]');
+    if (dash) {
+      let sy = 0;
+      let flicked = false;
+      dash.addEventListener('pointerdown', (e) => {
+        sy = e.clientY;
+        flicked = false;
+      });
+      dash.addEventListener('pointermove', (e) => {
+        if (!this.touch.dash) return;
+        if (!flicked && e.clientY - sy < -26) {
+          flicked = true;
+          this.touch.jump = true;
+          this.jumpTap = true;
+          this.flickJump = true;
+          dash.classList.add('fl');
+        } else if (flicked && e.clientY - sy > -10) {
+          // 指を戻したら次のジャンプができる
+          flicked = false;
+          if (this.flickJump) this.touch.jump = false;
+          this.flickJump = false;
+          dash.classList.remove('fl');
+          sy = e.clientY;
+        }
+      });
+      const end = () => {
+        if (this.flickJump) this.touch.jump = false;
+        this.flickJump = false;
+        dash.classList.remove('fl');
+      };
+      dash.addEventListener('pointerup', end);
+      dash.addEventListener('pointercancel', end);
     }
   }
 
@@ -123,6 +163,7 @@ export class Input {
       punch: k.has('KeyX') || t.punch,
       emote: k.has('KeyC') || t.emote,
       next: k.has('KeyN') || t.next,
+      dash: k.has('ShiftLeft') || k.has('ShiftRight') || t.dash,
     };
     if (this.jumpTap) {
       cur.jump = true;

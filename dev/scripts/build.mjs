@@ -35,6 +35,7 @@ ${css}
 <div id="touch">
   <div class="stick"><div class="stick-base"><div class="knob"></div></div></div>
   <div class="jumpzone"></div>
+  <button class="btn btn-dash" data-btn="dash">ダッシュ</button>
   <button class="btn btn-punch" data-btn="punch">パンチ</button>
   <button class="btn btn-emote" data-btn="emote">アピール</button>
 </div>

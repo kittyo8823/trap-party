@@ -255,7 +255,7 @@ export class Game {
     if ((ph === 'lobby' || ph === 'race') && this.t - this.lastSend >= 4) {
       this.lastSend = this.t;
       const p = this.p;
-      this.room.sendPos({ s: s.seq, x: +p.x.toFixed(1), y: +p.y.toFixed(1), vx: +p.vx.toFixed(2), vy: +p.vy.toFixed(2), f: p.face, c: p.crouch ? 1 : 0, d: p.dead ? 1 : 0, n: p.dancing ? 1 : 0, g: p.onGround ? 1 : 0, w: p.onWall, u: p.punchT > 0 ? 1 : 0, j: p.fuel > 0 ? 1 : 0, e: p.emote > 0 ? 1 : 0, h: p.shield ? 1 : 0, b: p.floatT > 0 ? 1 : 0 });
+      this.room.sendPos({ s: s.seq, x: +p.x.toFixed(1), y: +p.y.toFixed(1), vx: +p.vx.toFixed(2), vy: +p.vy.toFixed(2), f: p.face, c: p.crouch ? 1 : 0, d: p.dead ? 1 : 0, n: p.dancing ? 1 : 0, g: p.onGround ? 1 : 0, w: p.onWall, u: p.punchT > 0 ? 1 : 0, j: p.fuel > 0 ? 1 : 0, e: p.emote > 0 ? 1 : 0, h: p.shield ? 1 : 0, b: p.floatT > 0 ? 1 : 0, r: p.dashing && Math.abs(p.vx) > P.runMax ? 1 : 0 });
     }
     // ほかの人の表示位置をなめらかに
     for (const o of this.others.values()) {
@@ -312,7 +312,9 @@ export class Game {
     if (p.boostT > 0) p.boostT--;
     if (p.floatT > 0) p.floatT--;
     const base = this.stage.mods || {};
-    w.mods = { gravity: (base.gravity || 1) * (p.floatT > 0 ? 0.55 : 1), fall: (base.fall || 1) * (p.floatT > 0 ? 0.3 : 1), speed: p.speedT > 0 ? 1.45 : 1 };
+    // ダッシュ：ボタンを押している間だけ速く（しゃがみ中は無し）
+    p.dashing = !!use.dash && !p.crouch;
+    w.mods = { gravity: (base.gravity || 1) * (p.floatT > 0 ? 0.55 : 1), fall: (base.fall || 1) * (p.floatT > 0 ? 0.3 : 1), speed: (p.speedT > 0 ? 1.45 : 1) * (p.dashing ? 1.45 : 1) };
     // 翼：空中でもう一度ジャンプ
     const canWing = use.jumpPressed && !p.onGround && !p.onWall && p.coyote <= 0 && p.wings > 0;
     const wasGround = p.onGround;
@@ -330,6 +332,7 @@ export class Game {
       this.puff(p.x + p.w / 2, p.y + p.h, 3);
     }
     if (p.land > 0 && ++p.land > 10) p.land = 0;
+    if (p.dashing && p.onGround && Math.abs(p.vx) > P.runMax && this.t % 4 === 0) this.puff(p.x + p.w / 2 - p.face * 4, p.y + p.h, 1);
     if (p.jumped || p.wallJumped) {
       this.puff(p.x + p.w / 2 + (p.wallJumped ? p.face * -5 : 0), p.y + p.h, 2);
       UI.sfx('jump');
@@ -478,7 +481,7 @@ export class Game {
       this.others.set(m.id, o);
     }
     if (!o.g && m.g) o.land = 1;
-    Object.assign(o, { tx: m.x, ty: m.y, vx: m.vx, vy: m.vy, face: m.f, crouch: m.c, dead: m.d, dance: m.n, g: m.g, wall: m.w, punch: m.u, jet: m.j, emote: m.e, shield: m.h, balloon: m.b, seq: m.s, seen: performance.now() });
+    Object.assign(o, { tx: m.x, ty: m.y, vx: m.vx, vy: m.vy, face: m.f, crouch: m.c, dead: m.d, dance: m.n, g: m.g, wall: m.w, punch: m.u, jet: m.j, emote: m.e, shield: m.h, balloon: m.b, dash: m.r, seq: m.s, seen: performance.now() });
     if (Math.abs(o.x - m.x) > 40 || Math.abs(o.y - m.y) > 40) {
       o.x = m.x;
       o.y = m.y;
@@ -644,13 +647,13 @@ export class Game {
       if (!s.players.some((p) => p.id === id)) continue;
       if (o.seq !== s.seq || now - o.seen > 5000) continue;
       const pose = o.dead ? 'dead' : o.dance ? 'dance' : o.punch ? 'punch' : o.crouch ? 'crouch' : !o.g ? (o.wall ? 'wall' : o.vy < 0 ? 'jump' : 'fall') : Math.abs(o.vx) > 0.3 ? 'run' : o.emote ? 'dance' : 'idle';
-      this.drawOne(g, pl(id).species || 'cat', o.x, o.y, { pose, t: this.t, face: o.face || 1, land: o.land }, pl(id).name || '', false, { jet: o.jet, shield: o.shield, balloon: o.balloon });
+      this.drawOne(g, pl(id).species || 'cat', o.x, o.y, { pose, t: this.t, face: o.face || 1, land: o.land, dash: o.dash && pose === 'run' }, pl(id).name || '', false, { jet: o.jet, shield: o.shield, balloon: o.balloon });
     }
     if (pl(this.me.id).late) return;
     const p = this.p;
     const pose = p.emote > 0 && !p.dead ? 'dance' : poseOf(p);
     if (p.invT > 0 && Math.floor(p.invT / 4) % 2) return;
-    this.drawOne(g, pl(this.me.id).species || 'cat', p.x, p.y, { pose, t: this.t, face: p.face, land: p.land }, pl(this.me.id).name || '', true, { jet: p.fuel > 0, shield: p.shield, balloon: p.floatT > 0, wings: p.wings });
+    this.drawOne(g, pl(this.me.id).species || 'cat', p.x, p.y, { pose, t: this.t, face: p.face, land: p.land, dash: p.dashing && pose === 'run' && Math.abs(p.vx) > P.runMax }, pl(this.me.id).name || '', true, { jet: p.fuel > 0, shield: p.shield, balloon: p.floatT > 0, wings: p.wings });
   }
   drawOne(g, sp, x, y, st, name, me, fx) {
     const cx = x + P.w / 2;
