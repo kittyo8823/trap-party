@@ -154,3 +154,9 @@ body.nopunch .btn-emote { right: calc(16px + env(safe-area-inset-right)); }
 .rotate b { display: block; font-size: 44px; margin-bottom: 8px; font-weight: 400; }
 body.portrait .rotate { display: grid; }
 canvas.cr, canvas.pc { display: block; }
+
+.mbtn { pointer-events: auto; width: 34px; height: 30px; font-size: 17px; background: var(--paper); border-radius: 14px 6px 12px 5px / 6px 12px 5px 14px; transform: rotate(-3deg); box-shadow: 2px 2px 0 rgba(40,30,30,0.18); }
+.timer + .mbtn { margin-left: 0; }
+.timer:empty + .mbtn { margin-left: auto; }
+.mbtn.off { opacity: 0.45; text-decoration: line-through; }
+.tcard .mbtn { position: absolute; right: 10px; top: 10px; }

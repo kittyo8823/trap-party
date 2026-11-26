@@ -93,7 +93,7 @@ try {
   await tp(host, goal[0], goal[1] - 1);
   await host.waitForTimeout(800);
   await shot(g1, 'e08-race-guest');
-  await g1.evaluate(() => { window.__game.p.y = 400; });
+  await g1.evaluate(() => { window.__game.p.y = 4000; });
   console.log('results', JSON.stringify(await host.evaluate(() => window.__game.state.results)));
   await waitPhase(host, 'score');
   await host.waitForTimeout(1800);

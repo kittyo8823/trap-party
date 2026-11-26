@@ -1,6 +1,6 @@
 // 描画の土台：フラットなベクター調（くっきりした形・細い輪郭・空気遠近法で奥行き）
 // 乱れは座標から決まる乱数で作るので、毎フレーム同じ形になる（チラつかない）
-import { TILE, COLS, ROWS, VIEW_W, VIEW_H } from './physics.js';
+import { TILE, VIEW_W, VIEW_H } from './physics.js';
 
 // 絵は画面の細かさに合わせて描く（ゲームの座標は 480×272）。背景と地形は作り置きする
 let SCALE = 2;
@@ -478,12 +478,12 @@ function buildBackground(theme) {
 }
 
 /** 背景。camX：見ている人の位置（0〜480）。手前の層ほどずれて奥行きが出る */
-export function drawBackground(g, theme, camX = VIEW_W / 2) {
+export function drawBackground(g, theme, kx = 0) {
   if (bgKey !== theme || !bgLayers) {
     bgKey = theme;
     bgLayers = buildBackground(theme);
   }
-  const k = Math.max(-1, Math.min(1, (camX - VIEW_W / 2) / (VIEW_W / 2)));
+  const k = Math.max(-1, Math.min(1, kx));
   for (const L of bgLayers) g.drawImage(L.c, -PAD - k * PAD * L.d, 0, VIEW_W + PAD * 2, VIEW_H);
 }
 
@@ -492,20 +492,26 @@ export function drawBackground(g, theme, camX = VIEW_W / 2) {
 let terrainCache = null;
 let terrainKey = '';
 export function drawTerrain(g, stage) {
-  const key = stage.def.id + '|' + stage.grid.map((r) => r.join('')).join('');
+  const Wpx = stage.cols * TILE;
+  const Hpx = stage.rows * TILE;
+  // カメラが寄っても粗くならないように細かめに作る（ただし大きすぎない）
+  const ts = Math.max(1, Math.min(4, SCALE * 1.9, Math.sqrt(10e6 / (Wpx * Hpx))));
+  const key = stage.def.id + '|' + ts + '|' + stage.grid.map((r) => r.join('')).join('');
   if (key !== terrainKey) {
     terrainKey = key;
     terrainCache = document.createElement('canvas');
-    terrainCache.width = VIEW_W * SCALE;
-    terrainCache.height = VIEW_H * SCALE;
+    terrainCache.width = Math.round(Wpx * ts);
+    terrainCache.height = Math.round(Hpx * ts);
     const t = terrainCache.getContext('2d');
-    t.scale(SCALE, SCALE);
+    t.scale(ts, ts);
     paintTerrain(t, stage);
   }
-  g.drawImage(terrainCache, 0, 0, VIEW_W, VIEW_H);
+  g.drawImage(terrainCache, 0, 0, Wpx, Hpx);
 }
 
 function paintTerrain(t, stage) {
+  const COLS = stage.cols;
+  const ROWS = stage.rows;
   const T = (THEMES[stage.def.theme] || THEMES.meadow).t;
   const at = (x, y) => (y >= 0 && y < ROWS && x >= 0 && x < COLS ? stage.grid[y][x] : y >= ROWS ? '#' : '.');
   const solid = (x, y) => {
@@ -756,6 +762,8 @@ function iceCell(t, X, Y, x, y) {
 
 /** 水・溶岩（揺れるので毎フレーム描く） */
 export function drawLiquids(g, stage, time) {
+  const COLS = stage.cols;
+  const ROWS = stage.rows;
   for (let y = 0; y < ROWS; y++)
     for (let x = 0; x < COLS; x++) {
       const c = stage.grid[y][x];

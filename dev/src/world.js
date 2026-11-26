@@ -1,6 +1,6 @@
 // ステージ＋置いたパーツでできた「世界」：当たり判定・ワナ・アイテム・置ける場所の判定
 // 動くワナは時間 rt だけで位置が決まる（全員の画面で同じになる）
-import { TILE, COLS, ROWS, VIEW_H } from './physics.js';
+import { TILE } from './physics.js';
 import { PART_BY_ID, partCells, DIRS, moverPos, pendulumPos, orbitPos, railPos, flameState, laserState, fenceOn, cloudOn, phaseOf } from './parts.js';
 
 export const ZONE = 2; // スタートとゴールのまわり何マスに置けないか
@@ -70,7 +70,7 @@ export class World {
     while (n < max) {
       const tx = x + d[0] * n;
       const ty = y + d[1] * n;
-      if (tx < 0 || ty < 0 || tx >= COLS || ty >= ROWS) break;
+      if (tx < 0 || ty < 0 || tx >= this.stage.cols || ty >= this.stage.rows) break;
       const t = this.terrain(tx, ty);
       if (t === '#' || t === 'I') break;
       const c = this.cells.get(`${tx},${ty}`);
@@ -98,8 +98,8 @@ export class World {
 
   // ---- physics.js から呼ばれる ----
   solidAt(tx, ty) {
-    if (tx < 0 || tx >= COLS) return 'wall';
-    if (ty < 0 || ty >= ROWS) return null;
+    if (tx < 0 || tx >= this.stage.cols) return 'wall';
+    if (ty < 0 || ty >= this.stage.rows) return null;
     const t = this.terrain(tx, ty);
     if (t === '#') return 'ground';
     if (t === 'I') return 'ice';
@@ -111,7 +111,7 @@ export class World {
     return null;
   }
   platformAt(tx, ty) {
-    if (ty < 0 || ty >= ROWS || tx < 0 || tx >= COLS) return false;
+    if (ty < 0 || ty >= this.stage.rows || tx < 0 || tx >= this.stage.cols) return false;
     if (this.terrain(tx, ty) === '=') return true;
     const c = this.part(tx, ty);
     if (!c || !c.def.platform) return false;
@@ -142,7 +142,7 @@ export class World {
   // ---- ワナ ----
   /** 体がワナに当たっているか。当たっていれば { by: 置いた人のid or null, what } */
   hazard(b, rt) {
-    if (b.y > VIEW_H + 12) return { by: null, what: 'fall' };
+    if (b.y > this.stage.rows * TILE + 12) return { by: null, what: 'fall' };
     const x0 = Math.floor(b.x / TILE);
     const x1 = Math.floor((b.x + b.w) / TILE);
     const y0 = Math.floor(b.y / TILE);
@@ -233,7 +233,7 @@ export class World {
     const y = Math.min(0.2 * dt * dt, 20 * TILE);
     // 地面にぶつかったら消える
     const ty = Math.floor((pl.y * TILE + y + 15) / TILE);
-    if (ty >= ROWS || this.solidAt(pl.x, ty)) return { fallY: y, gone: true };
+    if (ty >= this.stage.rows || this.solidAt(pl.x, ty)) return { fallY: y, gone: true };
     return { fallY: y };
   }
   triggerIcicles(bodies, rt) {
@@ -422,7 +422,7 @@ export function canPlace(stage, parts, type, x, y, rot) {
   const taken = new Set();
   for (const pl of [...(stage.fixed || []), ...parts]) for (const [cx, cy] of partCells(pl)) taken.add(`${cx},${cy}`);
   for (const [cx, cy] of cells) {
-    if (cx < 0 || cy < 0 || cx >= COLS || cy >= ROWS) return false;
+    if (cx < 0 || cy < 0 || cx >= stage.cols || cy >= stage.rows) return false;
     if (inZone(stage, cx, cy)) return false;
     if (def.bomb) continue; // 爆弾はどこでも（スタート・ゴールのまわり以外）
     const t = stage.grid[cy][cx];

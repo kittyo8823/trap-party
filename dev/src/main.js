@@ -5,6 +5,7 @@ import { connect, HostRoom, GuestRoom } from './net.js';
 import { normalizeCode, cleanName } from './room.js';
 import { SPECIES } from './creatures.js';
 import * as UI from './ui.js';
+import { play as playMusic } from './music.js';
 import { PARTS } from './parts.js';
 import { STAGE_BY_ID, loadStage } from './stages.js';
 import { canPlace } from './world.js';
@@ -63,6 +64,8 @@ function title(msg) {
     </div>
     <p class="msg"></p>`;
   t.append(card);
+  card.append(UI.musicButton());
+  playMusic('lobby');
   const nm = card.querySelector('#nm');
   nm.value = me.name;
   card.querySelector('.spwrap').append(UI.speciesPicker(me.species, (id) => (me.species = id)));
@@ -144,8 +147,8 @@ if (new URLSearchParams(location.search).has('broker')) {
     let n = 0;
     for (const type of types) {
       found: for (let k = 0; k < 400; k++) {
-        const x = 4 + ((k * 7 + n * 5) % 22);
-        const y = 2 + ((k * 3 + n) % 12);
+        const x = 4 + ((k * 7 + n * 5) % (stage.cols - 8));
+        const y = 2 + ((k * 3 + n) % (stage.rows - 5));
         if (canPlace(stage, r.parts, type, x, y, k % 4)) {
           r.parts.push({ uid: r.uid++, type, x, y, rot: k % 4, owner: r.hostId });
           n++;

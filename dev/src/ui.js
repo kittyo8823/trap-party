@@ -2,6 +2,7 @@
 import { SPECIES, drawCreatureInked } from './creatures.js';
 import { PART_BY_ID, drawPartIcon } from './parts.js';
 import { TIME, PTS } from './room.js';
+import { initMusic, toggleMusic, musicOn } from './music.js';
 
 const $ = (s) => document.querySelector(s);
 const el = (tag, cls, html) => {
@@ -31,6 +32,7 @@ export function unlockAudio() {
   } catch {
     ac = null;
   }
+  initMusic(ac);
 }
 function tone(freq, dur, type = 'sine', vol = 0.12, slide = 0, delay = 0) {
   if (!ac) return;
@@ -66,6 +68,16 @@ export function sfx(kind) {
   else if (kind === 'item') [660, 990].forEach((f, i) => tone(f, 0.1, 'square', 0.04, 0, i * 0.06));
   else if (kind === 'boom') tone(120, 0.4, 'sawtooth', 0.12, -90);
   else if (kind === 'win') [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, 0.22, 'triangle', 0.1, 0, i * 0.13));
+}
+
+/** BGM のオン・オフ */
+export function musicButton() {
+  const b = el('button', `mbtn${musicOn() ? '' : ' off'}`, '♪');
+  b.onclick = () => {
+    unlockAudio();
+    b.classList.toggle('off', !toggleMusic());
+  };
+  return b;
 }
 
 // ---- キャラの小さな絵 ----
@@ -155,6 +167,7 @@ function topBar(game, s) {
   timerEl = null;
   const tm = el('div', 'timer');
   top.append(tm);
+  top.append(musicButton());
 }
 
 /** 残り時間（main の rAF から呼ぶ） */

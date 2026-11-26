@@ -1,5 +1,5 @@
 // ゲーム本体：場面（ロビー・パーツ選び・設置・レース・得点・優勝）ごとの動きと描画
-import { TILE, COLS, ROWS, VIEW_W, VIEW_H, P, newBody, step } from './physics.js';
+import { TILE, VIEW_W, VIEW_H, P, newBody, step } from './physics.js';
 import { drawCreatureInked, poseOf } from './creatures.js';
 import { drawBackground, drawTerrain, drawLiquids, drawFlag, drawStartPad, drawName, setScale, rrect, fillInk, FONT, DETAIL } from './draw.js';
 import { drawPart, drawArrow, drawBeam, PART_BY_ID, partCells, moverPos } from './parts.js';
@@ -7,6 +7,7 @@ import { LOBBY, STAGE_BY_ID, loadStage } from './stages.js';
 import { World, canPlace, inZone } from './world.js';
 import { TIME, PTS } from './room.js';
 import * as UI from './ui.js';
+import { play as playMusic } from './music.js';
 
 const lobbyStage = loadStage(LOBBY);
 const ITEM_NAME = { jetpack: 'ジェットパック', clock: 'スロー', wing: '空中ジャンプ', boots: '俊足', shield: 'バリア', balloon: '風船' };
@@ -24,7 +25,7 @@ export class Game {
     this.seq = -1;
     this.stage = lobbyStage;
     this.world = new World(lobbyStage, []);
-    this.camX = VIEW_W / 2;
+    this.cam = { x: 0, y: 0, w: lobbyStage.cols * TILE };
     this.p = this.spawn();
     this.fx = { springs: {}, puffs: [], texts: [] };
     this.place = { x: 14, y: 6, rot: 0, sent: false };
@@ -55,9 +56,73 @@ export class Game {
     this.view = { s, dpr, ox: (w - VIEW_W * s) / 2, oy: (h - VIEW_H * s) / 2 };
     setScale(s * dpr);
   }
+  /** 画面の点 → ステージの座標（カメラの寄り・引きも考える） */
   toGame(cx, cy) {
     const v = this.view;
-    return { x: (cx - v.ox) / v.s, y: (cy - v.oy) / v.s };
+    const z = this.cam.w / VIEW_W;
+    return { x: this.cam.x + ((cx - v.ox) / v.s) * z, y: this.cam.y + ((cy - v.oy) / v.s) * z };
+  }
+
+  // ---- カメラ：いる人みんなが入るように寄ったり引いたり ----
+  updateCam(snap = false) {
+    const st = this.stage;
+    const SW = st.cols * TILE;
+    const SH = st.rows * TILE;
+    const aspect = VIEW_W / VIEW_H;
+    const s = this.state;
+    const ph = s && s.phase;
+    let box = null;
+    const add = (x, y) => {
+      if (!box) box = { x0: x, x1: x, y0: y, y1: y };
+      else {
+        box.x0 = Math.min(box.x0, x);
+        box.x1 = Math.max(box.x1, x);
+        box.y0 = Math.min(box.y0, y);
+        box.y1 = Math.max(box.y1, y);
+      }
+    };
+    const going = ph === 'lobby' || (ph === 'race' && performance.now() >= this.raceStart);
+    if (going) {
+      const late = (s.players.find((q) => q.id === this.me.id) || {}).late;
+      const p = this.p;
+      if (!late && !p.dead && !(ph === 'race' && p.dancing)) add(p.x + P.w / 2, p.y + P.h / 2);
+      const now = performance.now();
+      for (const [id, o] of this.others) {
+        if (o.seq !== s.seq || o.dead || now - o.seen > 3000 || !s.players.some((q) => q.id === id)) continue;
+        if (ph === 'race' && o.dance) continue;
+        add(o.x + P.w / 2, o.y + P.h / 2);
+      }
+      if (ph === 'race' && this.p.dancing) {
+        // ゴールした人は、ほかの人がいなければ自分を映す
+        if (!box) add(this.p.x + P.w / 2, this.p.y + P.h / 2);
+      }
+    }
+    const fullW = Math.max(SW, SH * aspect);
+    let w = fullW;
+    let cx = SW / 2;
+    let cy = SH / 2;
+    if (box) {
+      const x0 = box.x0 - 7 * TILE;
+      const x1 = box.x1 + 7 * TILE;
+      const y0 = box.y0 - 5 * TILE;
+      const y1 = box.y1 + 4 * TILE;
+      w = Math.min(fullW, Math.max(x1 - x0, (y1 - y0) * aspect, 26 * TILE));
+      cx = (x0 + x1) / 2;
+      cy = (y0 + y1) / 2;
+    }
+    const h = w / aspect;
+    const tx = w >= SW ? (SW - w) / 2 : Math.max(0, Math.min(SW - w, cx - w / 2));
+    const ty = h >= SH ? (SH - h) / 2 : Math.max(0, Math.min(SH - h, cy - h / 2));
+    const c = this.cam;
+    const k = snap ? 1 : 0.09;
+    const kz = snap ? 1 : 0.06;
+    c.w += (w - c.w) * kz;
+    c.x += (tx - c.x) * k;
+    c.y += (ty - c.y) * k;
+    // ズーム中も画面からはみ出さないように
+    const ch = c.w / aspect;
+    if (c.w < SW) c.x = Math.max(0, Math.min(SW - c.w, c.x));
+    if (ch < SH) c.y = Math.max(0, Math.min(SH - ch, c.y));
   }
 
   // ---- 状態の切り替え ----
@@ -86,7 +151,7 @@ export class Game {
       this.stage = loadStage(STAGE_BY_ID[s.stageId]);
       this.world = new World(this.stage, s.parts);
     }
-    if (phase === 'place') this.place = { x: Math.min(COLS - 2, this.stage.start.x + 6), y: Math.max(1, this.stage.start.y - 4), rot: 0, sent: false };
+    if (phase === 'place') this.place = { x: Math.min(this.stage.cols - 2, this.stage.start.x + 6), y: Math.max(1, this.stage.start.y - 4), rot: 0, sent: false };
     if (phase === 'race') {
       this.p = this.spawn();
       this.raceStart = performance.now() + TIME.countdown;
@@ -95,6 +160,8 @@ export class Game {
       this.world.reset();
       this.others.clear();
     }
+    this.updateCam(true);
+    playMusic(phase === 'lobby' ? 'lobby' : phase === 'race' ? 'race' : 'build');
     if (phase === 'score') UI.sfx('score');
   }
 
@@ -182,7 +249,7 @@ export class Game {
       if (o.land > 0 && ++o.land > 10) o.land = 0;
     }
     // 視点（背景の奥行き用）
-    this.camX += (this.p.x - this.camX) * 0.05;
+    this.updateCam();
   }
 
   simPlayer(inp, rt) {
@@ -423,8 +490,8 @@ export class Game {
       const w = Math.max(...cells.map((c) => c[0])) + 1;
       const h = Math.max(...cells.map((c) => c[1])) + 1;
       // 指の少し上に出す（指で隠れないように）
-      this.place.x = Math.max(0, Math.min(COLS - w, Math.round(q.x / TILE - w / 2)));
-      this.place.y = Math.max(0, Math.min(ROWS - h, Math.round((q.y - (e.pointerType === 'touch' ? 26 : 0)) / TILE - h / 2)));
+      this.place.x = Math.max(0, Math.min(this.stage.cols - w, Math.round(q.x / TILE - w / 2)));
+      this.place.y = Math.max(0, Math.min(this.stage.rows - h, Math.round((q.y - (e.pointerType === 'touch' ? 26 * (this.cam.w / VIEW_W) : 0)) / TILE - h / 2)));
     };
     this.cv.addEventListener('pointerdown', move);
     this.cv.addEventListener('pointermove', (e) => (e.buttons || e.pointerType === 'touch') && move(e));
@@ -436,8 +503,8 @@ export class Game {
     const cells = partCells({ type: def.id, x: 0, y: 0, rot: this.place.rot });
     const w = Math.max(...cells.map((c) => c[0])) + 1;
     const h = Math.max(...cells.map((c) => c[1])) + 1;
-    this.place.x = Math.min(this.place.x, COLS - w);
-    this.place.y = Math.min(this.place.y, ROWS - h);
+    this.place.x = Math.min(this.place.x, this.stage.cols - w);
+    this.place.y = Math.min(this.place.y, this.stage.rows - h);
   }
   canPlaceNow() {
     const s = this.state;
@@ -466,7 +533,13 @@ export class Game {
     const stage = this.stage;
     const racing = s && s.phase === 'race';
     const rt = racing ? this.rt : this.t;
-    drawBackground(g, stage.def.theme, this.camX);
+    const cam = this.cam;
+    drawBackground(g, stage.def.theme, ((cam.x + cam.w / 2) / (stage.cols * TILE)) * 2 - 1);
+    // ここからステージの座標（カメラ）
+    g.save();
+    const z = VIEW_W / cam.w;
+    g.scale(z, z);
+    g.translate(-cam.x, -cam.y);
     drawTerrain(g, stage);
     drawLiquids(g, stage, this.t);
     if (s && s.phase === 'lobby') this.drawDoors(g);
@@ -504,6 +577,7 @@ export class Game {
       g.fillText(f.text, f.x, f.y - f.t * 0.3);
     }
     g.globalAlpha = 1;
+    g.restore();
     // スロー時計の効果：画面のふちを青く
     if (racing && this.p.slowT > 0) {
       const gr = g.createRadialGradient(VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.4, VIEW_W / 2, VIEW_H / 2, VIEW_W * 0.6);
@@ -644,18 +718,20 @@ export class Game {
     g.strokeStyle = 'rgba(255,255,255,0.22)';
     g.lineWidth = 0.5;
     g.beginPath();
-    for (let x = 0; x <= COLS; x++) {
+    const C = this.stage.cols;
+    const Rr = this.stage.rows;
+    for (let x = 0; x <= C; x++) {
       g.moveTo(x * TILE, 0);
-      g.lineTo(x * TILE, VIEW_H);
+      g.lineTo(x * TILE, Rr * TILE);
     }
-    for (let y = 0; y <= ROWS; y++) {
+    for (let y = 0; y <= Rr; y++) {
       g.moveTo(0, y * TILE);
-      g.lineTo(VIEW_W, y * TILE);
+      g.lineTo(C * TILE, y * TILE);
     }
     g.stroke();
     // 置けない場所（スタートとゴールのまわり）
     g.fillStyle = 'rgba(230,60,60,0.2)';
-    for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (inZone(this.stage, x, y)) g.fillRect(x * TILE, y * TILE, TILE, TILE);
+    for (let y = 0; y < Rr; y++) for (let x = 0; x < C; x++) if (inZone(this.stage, x, y)) g.fillRect(x * TILE, y * TILE, TILE, TILE);
     if (!type || this.place.sent || s.placed[this.me.id]) return;
     const pl = { type, x: this.place.x, y: this.place.y, rot: this.place.rot, uid: 999 };
     const ok = this.canPlaceNow();

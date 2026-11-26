@@ -1,7 +1,7 @@
 # トラップパーティー（trap-party）
 
 スマホ横持ち・2〜4人オンラインのパーティーアクション（パーツを選ぶ→置く→全員でゴールを目指す→得点）。見た目・キャラ・ステージ・パーツはすべてオリジナル（他のゲームの絵や名前は使わない）。GitHub Pages で公開。直下の `index.html` が公開版（1ファイル）。
-ソースは `dev/`：`src/`（physics.js=動きと当たり判定（1秒60コマ固定・数値は P）、draw.js=フラットなベクター調の背景（奥行きのある層・視点で少し動く）・地形（素材ごと・細い輪郭）、creatures.js=キャラ20種（細い輪郭は drawCreatureInked）、parts.js=パーツ50種（動くワナの位置関数もここ）、world.js=当たり判定・ワナ・置ける場所、stages.js=ロビー（入口10）とステージ10（文字の地図＋fixed=最初からある仕掛け＋mods=重力など）、room.js=部屋の進行（ホストだけ）、net.js=MQTT通信、game.js=場面ごとの動きと描画、ui.js=重ねる画面と効果音、input.js=左半分スティック＋右半分タップでジャンプ、main.js=タイトル）。
+ソースは `dev/`：`src/`（physics.js=動きと当たり判定（1秒60コマ固定・数値は P）、draw.js=フラットなベクター調の背景（奥行きのある層・視点で少し動く）・地形（素材ごと・細い輪郭）、creatures.js=キャラ20種（細い輪郭は drawCreatureInked）、parts.js=パーツ50種（動くワナの位置関数もここ）、world.js=当たり判定・ワナ・置ける場所、stages.js=ロビー（入口10）とステージ10（48×27マス。地図は四角を塗る命令 ops＋fixed=最初からある仕掛け＋mods=重力など）、music.js=BGM（その場で音を作る3曲：lobby/build/race）、room.js=部屋の進行（ホストだけ）、net.js=MQTT通信、game.js=場面ごとの動きと描画・カメラ（全員が入るように寄り引き。設置中とカウントダウンは全体）、ui.js=重ねる画面と効果音、input.js=左半分スティック＋右半分タップでジャンプ、main.js=タイトル）。
 - ビルド：`cd dev && npm install && node scripts/build.mjs` → `dev/dist/index.html` を直下の `index.html` にコピー。
 - 確認：`node tests/stages.mjs`（全ステージでパーツ全種を置いてレース）、`node tests/e2e.mjs`（ローカルのMQTT中継で横持ちスマホ2〜3台：ロビー→選ぶ→置く→レース→得点）。
 - 進め方：第1段階＝土台 / 第2段階＝オンライン・進行・得点 / 第3段階＝ステージ10・パーツ50・キャラ20・見た目をゲームらしく（済）。
