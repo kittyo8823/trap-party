@@ -1,6 +1,7 @@
 // ステージ＋置いたパーツでできた「世界」：当たり判定・ワナ・アイテム・置ける場所の判定
 // 動くワナは時間 rt だけで位置が決まる（全員の画面で同じになる）
 import { TILE } from './physics.js';
+import { platforms as gimPlatforms, dangers as gimDangers, tideLevel } from './gimmicks.js';
 import { PART_BY_ID, partCells, DIRS, moverPos, pendulumPos, orbitPos, railPos, flameState, laserState, fenceOn, cloudOn, phaseOf } from './parts.js';
 
 export const ZONE = 2; // スタートとゴールのまわり何マスに置けないか
@@ -11,6 +12,7 @@ export class World {
     this.stage = stage;
     this.rt = 0;
     this.mods = {};
+    this.gims = stage.gims || [];
     this.reset();
     this.setParts(parts);
   }
@@ -118,23 +120,39 @@ export class World {
     if (c.def.kind === 'cloud') return cloudOn(c.pl, this.rt);
     return true;
   }
-  /** 動く床：落ちてきた足が床の上面を通るか */
+  /** 動く足場（パーツの動く床＋ステージの仕掛け）の上面の一覧 */
+  movingTops(t) {
+    const out = this.movers.map((pl) => {
+      const m = moverPos(pl, t);
+      return { key: `p${pl.uid}`, x: m.x, y: m.y, w: m.w };
+    });
+    for (const p of gimPlatforms(this.gims, t)) out.push({ key: `g${p.key}`, x: p.x, y: p.y, w: p.w });
+    return out;
+  }
+  topByKey(key, t) {
+    return this.movingTops(t).find((m) => m.key === key) || null;
+  }
+  /** 動く床：落ちてきた足が床の上面を通るか（床が上がってくる時のために、1コマ前の高さも見る） */
   moverAt(b, d) {
     const feet = b.y + b.h;
-    for (const pl of this.movers) {
-      const m = moverPos(pl, this.rt);
+    const prev = this.movingTops(this.rt - 1);
+    for (const m of this.movingTops(this.rt)) {
       if (b.x + b.w <= m.x || b.x >= m.x + m.w) continue;
-      if (feet <= m.y + 0.6 && feet + d >= m.y) return true;
+      const p = prev.find((q) => q.key === m.key);
+      const top = Math.max(m.y, p ? p.y : m.y);
+      if (feet <= top + 0.6 && feet + d >= m.y) return true;
     }
     return false;
   }
-  /** 乗っている動く床（体を一緒に動かすため） */
+  /** 乗っている動く床（体を一緒に動かすため）。足を床の上面にそろえる */
   standingMover(b) {
     const feet = b.y + b.h;
-    for (const pl of this.movers) {
-      const m = moverPos(pl, this.rt);
+    for (const m of this.movingTops(this.rt)) {
       if (b.x + b.w <= m.x || b.x >= m.x + m.w) continue;
-      if (Math.abs(feet - m.y) < 1.2) return pl;
+      if (feet > m.y - 1.2 && feet < m.y + 3) {
+        b.y = m.y - b.h;
+        return m.key;
+      }
     }
     return null;
   }
@@ -198,6 +216,13 @@ export class World {
       if (s.fallY > 0 && !s.gone && overlap(b, { x: pl.x * TILE + 4, y: pl.y * TILE + s.fallY + 2, w: 8, h: 12 })) return { by: pl.owner, what: 'icicle' };
     }
     for (const a of this.arrows(rt)) if (circleRect(a.x, a.y, a.r, b)) return { by: a.owner, what: a.kind };
+    // ステージの仕掛け
+    for (const d of gimDangers(this.gims, rt)) {
+      if (d.c && circleRect(d.c[0], d.c[1], d.c[2], b)) return { by: null, what: d.what };
+      if (d.r && overlap(b, d.r)) return { by: null, what: d.what };
+    }
+    const tl = tideLevel(this.gims, rt);
+    if (tl && b.y + b.h > tl.y + 5) return { by: null, what: tl.kind === 'L' ? 'lava' : 'water' };
     return null;
   }
 

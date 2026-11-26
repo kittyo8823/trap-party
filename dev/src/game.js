@@ -2,7 +2,8 @@
 import { TILE, VIEW_W, VIEW_H, P, newBody, step } from './physics.js';
 import { drawCreatureInked, poseOf } from './creatures.js';
 import { drawBackground, drawTerrain, drawLiquids, drawFlag, drawStartPad, drawName, setScale, rrect, fillInk, FONT, DETAIL } from './draw.js';
-import { drawPart, drawArrow, drawBeam, PART_BY_ID, partCells, moverPos } from './parts.js';
+import { drawPart, drawArrow, drawBeam, PART_BY_ID, partCells } from './parts.js';
+import { drawGimmicksBack, drawGimmicksFront, drawTide } from './gimmicks.js';
 import { LOBBY, STAGE_BY_ID, loadStage } from './stages.js';
 import { World, canPlace, inZone } from './world.js';
 import { TIME, PTS } from './room.js';
@@ -282,10 +283,12 @@ export class Game {
     }
     // 動く床に乗っていたら一緒に動く
     if (p.mover) {
-      const a = moverPos(p.mover, rt - (p.slowT > 0 ? 0.45 : 1));
-      const b = moverPos(p.mover, rt);
-      p.x += b.x - a.x;
-      p.y += b.y - a.y;
+      const a = w.topByKey(p.mover, rt - (p.slowT > 0 ? 0.45 : 1));
+      const b = w.topByKey(p.mover, rt);
+      if (a && b) {
+        p.x += b.x - a.x;
+        p.y += b.y - a.y;
+      }
     }
     // 時間で切れる効果
     if (p.slowT > 0) p.slowT--;
@@ -540,6 +543,7 @@ export class Game {
     const z = VIEW_W / cam.w;
     g.scale(z, z);
     g.translate(-cam.x, -cam.y);
+    drawGimmicksBack(g, this.world.gims, rt);
     drawTerrain(g, stage);
     drawLiquids(g, stage, this.t);
     if (s && s.phase === 'lobby') this.drawDoors(g);
@@ -552,6 +556,7 @@ export class Game {
       if (PART_BY_ID[pl.type].item === 'coin' && this.world.coinTaken.has(pl.uid) && racing) continue;
       drawPart(g, pl, rt, this.world.partState(pl, this.fx));
     }
+    drawGimmicksFront(g, this.world.gims, rt);
     for (const b of this.world.beams(rt)) drawBeam(g, b.x0, b.y0, b.x1, b.y1, b.s, this.t);
     if (racing) for (const a of this.world.arrows(this.rt)) drawArrow(g, a.x, a.y, a.dx, a.dy, a.kind);
     if (s && s.phase === 'place') this.drawPlacing(g);
@@ -566,6 +571,7 @@ export class Game {
     g.globalAlpha = 1;
     // キャラ
     if (s && (s.phase === 'lobby' || s.phase === 'race' || s.phase === 'win')) this.drawPlayers(g, now);
+    drawTide(g, this.world.gims, rt, stage.cols * TILE, stage.rows * TILE);
     // 浮かぶ文字
     g.textAlign = 'center';
     for (const f of this.fx.texts) {
