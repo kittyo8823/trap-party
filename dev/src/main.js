@@ -1,153 +1,132 @@
-// 試作：ひとりで走り回って手触りを確かめる画面
-import { TILE, COLS, ROWS, VIEW_W, VIEW_H, newBody, step, P } from './physics.js';
-import { sprite, poseOf, SPECIES } from './sprites.js';
-import { groundTile, plankTile, spikeTile, flagSprite, THEMES } from './tiles.js';
-import { STAGES, loadStage } from './stages.js';
+// 入口：タイトル（名前・キャラ・部屋をつくる／参加する）→ ゲーム
 import { Input } from './input.js';
+import { Game } from './game.js';
+import { connect, HostRoom, GuestRoom } from './net.js';
+import { normalizeCode, cleanName } from './room.js';
+import { SPECIES } from './creatures.js';
+import * as UI from './ui.js';
 
-const cv = document.getElementById('game');
-cv.width = VIEW_W;
-cv.height = VIEW_H;
-const g = cv.getContext('2d');
-g.imageSmoothingEnabled = false;
-const input = new Input(document.getElementById('touch'));
-
-let stage = loadStage(STAGES[0]);
-let species = 0;
-const player = { ...newBody(0, 0), dead: false, dancing: false, t: 0 };
-function respawn() {
-  Object.assign(player, newBody(stage.start.x * TILE + 3, stage.start.y * TILE + (TILE - P.h)), { dead: false, dancing: false, deadT: 0 });
-}
-respawn();
-
-const world = {
-  solidAt(tx, ty) {
-    if (tx < 0 || tx >= COLS) return 'wall';
-    if (ty < 0) return null;
-    if (ty >= ROWS) return null;
-    return stage.grid[ty][tx] === '#' ? 'ground' : null;
+const $ = (s) => document.querySelector(s);
+const store = {
+  get(k, d) {
+    try {
+      return localStorage.getItem(k) || d;
+    } catch {
+      return d;
+    }
   },
-  platformAt(tx, ty) {
-    return ty >= 0 && ty < ROWS && tx >= 0 && tx < COLS && stage.grid[ty][tx] === '=';
+  set(k, v) {
+    try {
+      localStorage.setItem(k, v);
+    } catch {
+      /* 無視 */
+    }
   },
-  mods: {},
 };
 
-// トゲ・落下・ゴール
-function hazards(p) {
-  if (p.y > VIEW_H + 20) return die(p);
-  const x0 = Math.floor((p.x + 2) / TILE);
-  const x1 = Math.floor((p.x + p.w - 2) / TILE);
-  const y0 = Math.floor((p.y + 2) / TILE);
-  const y1 = Math.floor((p.y + p.h - 1) / TILE);
-  for (let ty = y0; ty <= y1; ty++)
-    for (let tx = x0; tx <= x1; tx++) {
-      if (ty < 0 || ty >= ROWS || tx < 0 || tx >= COLS) continue;
-      // トゲは下半分にだけ当たる
-      if (stage.grid[ty][tx] === '^' && p.y + p.h > ty * TILE + 8) return die(p);
-    }
-  const gx = stage.goal.x * TILE + 4;
-  const gy = (stage.goal.y - 1) * TILE;
-  if (p.x + p.w > gx && p.x < gx + 8 && p.y + p.h > gy && p.y < gy + 32) {
-    p.dancing = true;
-    p.vx = 0;
-  }
-}
-function die(p) {
-  if (p.dead) return;
-  p.dead = true;
-  p.deadT = 0;
-  p.vy = -4;
-}
-
-let t = 0;
-let acc = 0;
-let last = performance.now();
-function frame(now) {
-  acc += Math.min(100, now - last);
-  last = now;
-  while (acc >= 1000 / 60) {
-    tick();
-    acc -= 1000 / 60;
-  }
-  render();
-  requestAnimationFrame(frame);
-}
-function tick() {
-  t++;
-  const inp = input.read();
-  if (inp.next) species = (species + 1) % SPECIES.length;
-  if (player.dead) {
-    player.deadT++;
-    player.vy += 0.3;
-    player.y += player.vy;
-    if (player.deadT > 50) respawn();
-  } else if (player.dancing) {
-    player.vy = 0;
-    if (inp.jumpPressed) respawn();
-  } else {
-    step(player, inp, world);
-    hazards(player);
-  }
-}
-
-function render() {
-  const T = THEMES[stage.def.theme] || THEMES.meadow;
-  const sky = g.createLinearGradient(0, 0, 0, VIEW_H);
-  sky.addColorStop(0, T.sky[0]);
-  sky.addColorStop(1, T.sky[1]);
-  g.fillStyle = sky;
-  g.fillRect(0, 0, VIEW_W, VIEW_H);
-  // 遠くの丘
-  g.fillStyle = T.far;
-  for (let x = 0; x < VIEW_W; x += 2) {
-    const h = 40 + Math.sin(x / 47) * 14 + Math.sin(x / 19) * 5;
-    g.fillRect(x, VIEW_H - 60 - h, 2, h + 60);
-  }
-  // 地形
-  for (let y = 0; y < ROWS; y++)
-    for (let x = 0; x < COLS; x++) {
-      const c = stage.grid[y][x];
-      if (c === '#') g.drawImage(groundTile(stage.def.theme, y === 0 || stage.grid[y - 1][x] !== '#', x * 7 + y * 3), x * TILE, y * TILE);
-      else if (c === '=') g.drawImage(plankTile(), x * TILE, y * TILE);
-      else if (c === '^') g.drawImage(spikeTile(), x * TILE, y * TILE);
-    }
-  // スタート台とゴールの旗
-  g.fillStyle = 'rgba(255,255,255,0.35)';
-  g.fillRect(stage.start.x * TILE - 8, stage.start.y * TILE + 12, 32, 4);
-  g.drawImage(flagSprite(Math.floor(t / 8)), stage.goal.x * TILE, (stage.goal.y - 1) * TILE);
-
-  // キャラ
-  const sp = SPECIES[species].id;
-  const img = sprite(sp, poseOf(player, t));
-  const dx = Math.round(player.x + player.w / 2 - 10);
-  const dy = Math.round(player.y + player.h - 18);
-  g.save();
-  if (player.face < 0) {
-    g.translate(dx + 20, dy);
-    g.scale(-1, 1);
-    g.drawImage(img, 0, 0);
-  } else g.drawImage(img, dx, dy);
-  g.restore();
-  // 名前
-  g.font = '8px sans-serif';
-  g.textAlign = 'center';
-  g.fillStyle = '#1a1420';
-  g.fillText('あなた', player.x + player.w / 2 + 1, dy - 2 + 1);
-  g.fillStyle = '#fff';
-  g.fillText('あなた', player.x + player.w / 2, dy - 2);
-
-  g.fillStyle = 'rgba(0,0,0,0.45)';
-  g.fillRect(4, 4, 150, 12);
-  g.fillStyle = '#fff';
-  g.textAlign = 'left';
-  g.fillText(`${SPECIES[species].name}（右上のボタンで変える）`, 8, 13);
-}
-requestAnimationFrame(frame);
-
-// 縦向きのときの案内
-function orient() {
-  document.body.classList.toggle('portrait', innerHeight > innerWidth);
-}
+// 横向きのチェック
+const orient = () => document.body.classList.toggle('portrait', innerHeight > innerWidth * 1.05);
 addEventListener('resize', orient);
 orient();
+// iOS で拡大されないように
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+addEventListener('pointerdown', () => UI.unlockAudio(), { once: true });
+
+const me = {
+  id: store.get('tp-id', '') || Math.random().toString(36).slice(2, 10),
+  name: store.get('tp-name', ''),
+  species: store.get('tp-species', SPECIES[Math.floor(Math.random() * SPECIES.length)].id),
+};
+store.set('tp-id', me.id);
+
+const input = new Input($('#touch'));
+let game = null;
+
+function title(msg) {
+  document.body.dataset.phase = 'title';
+  const t = $('#title');
+  t.innerHTML = '';
+  t.hidden = false;
+  const card = document.createElement('div');
+  card.className = 'tcard';
+  card.innerHTML = `
+    <h1>トラップパーティー</h1>
+    <p class="sub">パーツを置いて、みんなでゴールをめざそう（2〜4人）</p>
+    <label class="row">なまえ <input id="nm" maxlength="8" placeholder="8文字まで" value=""></label>
+    <div class="spwrap"></div>
+    <div class="acts">
+      <button id="mk" class="big">部屋をつくる</button>
+      <div class="join"><input id="cd" maxlength="6" placeholder="部屋コード" autocapitalize="characters"><button id="jn" class="big sub2">参加する</button></div>
+    </div>
+    <p class="msg"></p>`;
+  t.append(card);
+  const nm = card.querySelector('#nm');
+  nm.value = me.name;
+  card.querySelector('.spwrap').append(UI.speciesPicker(me.species, (id) => (me.species = id)));
+  const cd = card.querySelector('#cd');
+  const q = new URLSearchParams(location.search).get('room');
+  if (q) cd.value = normalizeCode(q);
+  const msgEl = card.querySelector('.msg');
+  if (msg) msgEl.textContent = msg;
+  const ready = () => {
+    me.name = cleanName(nm.value) || 'ななし';
+    store.set('tp-name', me.name);
+    store.set('tp-species', me.species);
+    UI.unlockAudio();
+  };
+  const busy = (b, text = '') => {
+    card.querySelectorAll('button').forEach((x) => (x.disabled = b));
+    msgEl.textContent = text;
+  };
+  card.querySelector('#mk').onclick = async () => {
+    ready();
+    busy(true, 'つないでいます…');
+    try {
+      const client = await connect();
+      start(await HostRoom.create(client, me));
+    } catch {
+      busy(false, 'つながりませんでした。通信を確かめてもう一度');
+    }
+  };
+  card.querySelector('#jn').onclick = async () => {
+    ready();
+    const code = normalizeCode(cd.value);
+    if (code.length !== 6) return busy(false, '部屋コード（6文字）を入れてね');
+    busy(true, 'さがしています…');
+    let client;
+    try {
+      client = await connect();
+      start(await GuestRoom.join(client, code, me));
+    } catch (e) {
+      if (client) client.end(true);
+      busy(false, e.message === 'notfound' ? 'その部屋は見つかりません' : e.message === 'full' ? '満員です（4人まで）' : 'つながりませんでした。もう一度ためしてね');
+    }
+  };
+}
+
+function start(room) {
+  $('#title').hidden = true;
+  history.replaceState(null, '', `${location.pathname}?room=${room.code}${new URLSearchParams(location.search).get('broker') ? `&broker=${encodeURIComponent(new URLSearchParams(location.search).get('broker'))}` : ''}`);
+  game = new Game($('#game'), input, room);
+  game.quit = () => {
+    if (room.isHost) room.close();
+    else room.leave();
+    location.href = location.pathname + location.search.replace(/[?&]room=[^&]*/, '').replace(/^&/, '?');
+  };
+  room.onClosed = () => {
+    UI.toast('部屋が閉じられました', 3000);
+    setTimeout(() => game.quit(), 1500);
+  };
+  addEventListener('pagehide', () => {
+    if (room.isHost) room.close();
+    else room.leave();
+  });
+  window.__game = game; // テスト用
+  const loop = () => {
+    UI.frame(game);
+    requestAnimationFrame(loop);
+  };
+  loop();
+}
+
+title();

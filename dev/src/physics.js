@@ -81,7 +81,8 @@ export function step(b, input, world) {
     b.lock--;
     if (dir === -b.lockDir) dir = 0; // 壁キック直後は壁側に戻れない
   }
-  const max = (b.crouch ? P.crouchMax : P.runMax) * (mod.speed || 1);
+  const honey = b.groundType === 'honey' && b.onGround;
+  const max = (b.crouch ? P.crouchMax : P.runMax) * (mod.speed || 1) * (honey ? 0.45 : 1);
   const accel = b.onGround ? (ice ? 0.06 : P.accelGround) : P.accelAir;
   const fric = b.onGround ? (ice ? 0.02 : P.frictionGround) : P.frictionAir;
   if (dir) {
@@ -108,7 +109,7 @@ export function step(b, input, world) {
 
   if (b.buffer > 0) {
     if (b.coyote > 0) {
-      b.vy = -P.jumpV;
+      b.vy = -P.jumpV * (honey ? 0.72 : 1);
       b.coyote = 0;
       b.buffer = 0;
       b.jumped = true;

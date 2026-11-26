@@ -19,12 +19,12 @@ const html = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="theme-color" content="#0e0b14">
+<meta name="theme-color" content="#e9e5dc">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>トラップパーティー</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DotGothic16&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet">
 <style>
 ${css}
 </style>
@@ -33,11 +33,13 @@ ${css}
 <div id="stage"><canvas id="game"></canvas></div>
 <div id="touch">
   <div class="stick"><div class="stick-base"><div class="knob"></div></div></div>
-  <button class="btn btn-jump" data-btn="jump">ジャンプ</button>
+  <div class="jumpzone"></div>
   <button class="btn btn-punch" data-btn="punch">パンチ</button>
   <button class="btn btn-emote" data-btn="emote">アピール</button>
-  <button class="btn btn-next" data-btn="next">キャラ変更</button>
 </div>
+<div id="ui"><div id="top"></div><div id="panel"></div></div>
+<div id="title"></div>
+<div id="toast"></div>
 <div class="rotate"><div><b>↻</b>スマホを横向きにしてね</div></div>
 ${mqtt ? `<script>\n${mqtt}\n</script>` : ''}
 <script>

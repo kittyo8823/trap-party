@@ -1,0 +1,341 @@
+// 画面の上に重ねる部分（部屋の情報・パーツ選び・設置のボタン・得点・優勝）と効果音
+import { SPECIES, BY_SPECIES, drawCreature } from './creatures.js';
+import { PART_BY_ID, drawPartIcon } from './parts.js';
+import { TIME, PTS } from './room.js';
+
+const $ = (s) => document.querySelector(s);
+const el = (tag, cls, html) => {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (html != null) e.innerHTML = html;
+  return e;
+};
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+// ---- 小さなお知らせ ----
+let toastT = 0;
+export function toast(msg, ms = 1800) {
+  const t = $('#toast');
+  t.textContent = msg;
+  t.classList.add('on');
+  clearTimeout(toastT);
+  toastT = setTimeout(() => t.classList.remove('on'), ms);
+}
+
+// ---- 効果音（その場で作る） ----
+let ac = null;
+export function unlockAudio() {
+  if (ac) return;
+  try {
+    ac = new (window.AudioContext || window.webkitAudioContext)();
+  } catch {
+    ac = null;
+  }
+}
+function tone(freq, dur, type = 'sine', vol = 0.12, slide = 0, delay = 0) {
+  if (!ac) return;
+  const t0 = ac.currentTime + delay;
+  const o = ac.createOscillator();
+  const gn = ac.createGain();
+  o.type = type;
+  o.frequency.setValueAtTime(freq, t0);
+  if (slide) o.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), t0 + dur);
+  gn.gain.setValueAtTime(vol, t0);
+  gn.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+  o.connect(gn).connect(ac.destination);
+  o.start(t0);
+  o.stop(t0 + dur + 0.02);
+}
+export function sfx(kind) {
+  if (!ac) return;
+  if (kind === 'coin') {
+    tone(988, 0.08, 'triangle', 0.1);
+    tone(1319, 0.16, 'triangle', 0.1, 0, 0.07);
+  } else if (kind === 'goal') [523, 659, 784, 1047].forEach((f, i) => tone(f, 0.18, 'triangle', 0.1, 0, i * 0.09));
+  else if (kind === 'die') tone(420, 0.35, 'sine', 0.12, -300);
+  else if (kind === 'hit') tone(180, 0.12, 'square', 0.06, -80);
+  else if (kind === 'jet') tone(200, 0.25, 'sawtooth', 0.04, 300);
+  else if (kind === 'pick') tone(660, 0.08, 'triangle', 0.08);
+  else if (kind === 'place') tone(330, 0.1, 'triangle', 0.1, -100);
+  else if (kind === 'score') [392, 494, 587].forEach((f, i) => tone(f, 0.14, 'triangle', 0.07, 0, i * 0.08));
+  else if (kind === 'count') tone(523, 0.1, 'sine', 0.08);
+  else if (kind === 'go') tone(784, 0.25, 'sine', 0.1);
+  else if (kind === 'win') [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, 0.22, 'triangle', 0.1, 0, i * 0.13));
+}
+
+// ---- キャラの小さな絵 ----
+export function creatureCanvas(sp, size = 44, pose = 'idle') {
+  const c = el('canvas', 'cr');
+  const dpr = Math.min(3, devicePixelRatio || 1);
+  c.width = c.height = size * dpr;
+  c.style.width = c.style.height = `${size}px`;
+  const g = c.getContext('2d');
+  g.scale((size * dpr) / 32, (size * dpr) / 32);
+  drawCreature(g, sp, 16, 28, { pose, t: 0, face: 1, land: 0 });
+  return c;
+}
+function partCanvas(type, size = 56) {
+  const c = el('canvas', 'pc');
+  const dpr = Math.min(3, devicePixelRatio || 1);
+  c.width = c.height = size * dpr;
+  c.style.width = c.style.height = `${size}px`;
+  const g = c.getContext('2d');
+  g.scale(dpr, dpr);
+  drawPartIcon(g, type, size);
+  return c;
+}
+
+/** キャラを選ぶ一覧（タイトルとロビーで使う） */
+export function speciesPicker(cur, onPick) {
+  const box = el('div', 'species');
+  for (const s of SPECIES) {
+    const b = el('button', `sp${s.id === cur ? ' on' : ''}`);
+    b.append(creatureCanvas(s.id, 40), el('span', '', s.name));
+    b.onclick = () => {
+      box.querySelectorAll('.sp').forEach((x) => x.classList.remove('on'));
+      b.classList.add('on');
+      onPick(s.id);
+    };
+    box.append(b);
+  }
+  return box;
+}
+
+// ---- 場面ごとの表示 ----
+let shown = { key: '' };
+let phaseAt = 0;
+let lastSeq = -1;
+let timerEl = null;
+
+export function update(game, s) {
+  if (s.seq !== lastSeq) {
+    lastSeq = s.seq;
+    phaseAt = performance.now();
+  }
+  const me = s.players.find((p) => p.id === game.me.id);
+  if (!me) return;
+  document.body.dataset.phase = s.phase;
+  document.body.classList.toggle('nopunch', !s.settings.punch);
+  topBar(game, s);
+  const key = JSON.stringify([s.seq, s.phase, s.box, s.holding, s.placed, s.players.map((p) => [p.id, p.name, p.species, p.score, p.late]), s.settings, s.votes, game.place.sent]);
+  if (key === shown.key) return;
+  shown.key = key;
+  const panel = $('#panel');
+  panel.innerHTML = '';
+  panel.className = `panel-${s.phase}`;
+  timerEl = null;
+  if (s.phase === 'lobby') lobbyPanel(game, s, panel);
+  else if (s.phase === 'pick') pickPanel(game, s, panel);
+  else if (s.phase === 'place') placePanel(game, s, panel);
+  else if (s.phase === 'score') scorePanel(game, s, panel);
+  else if (s.phase === 'win') winPanel(game, s, panel);
+  else if (s.phase === 'race' && me.late) panel.append(el('div', 'note', '次のラウンドから参加します。見ていてね'));
+}
+
+function topBar(game, s) {
+  const top = $('#top');
+  const key = JSON.stringify([s.phase, s.players.map((p) => [p.id, p.name, p.species, p.score]), s.settings.target, s.code]);
+  if (top.dataset.key === key) return;
+  top.dataset.key = key;
+  top.innerHTML = '';
+  const list = el('div', 'plist');
+  for (const p of s.players) {
+    const chip = el('div', `chip${p.id === game.me.id ? ' me' : ''}`);
+    chip.append(creatureCanvas(p.species, 22), el('b', '', esc(p.name)));
+    if (s.phase !== 'lobby') chip.append(el('i', '', `${p.score}`));
+    list.append(chip);
+  }
+  top.append(list);
+  if (s.phase !== 'lobby') top.append(el('div', 'goalpt', `目標 ${s.settings.target}点`));
+  timerEl = null;
+  const tm = el('div', 'timer');
+  top.append(tm);
+}
+
+/** 残り時間（main の rAF から呼ぶ） */
+export function frame(game) {
+  const s = game.state;
+  const tm = document.querySelector('#top .timer');
+  if (!s || !tm) return;
+  let left = null;
+  if (s.phase === 'place') left = TIME.place - (performance.now() - phaseAt);
+  else if (s.phase === 'race') left = TIME.countdown + TIME.race - (performance.now() - phaseAt);
+  else if (s.phase === 'pick') left = TIME.pick - (performance.now() - phaseAt);
+  const txt = left == null ? '' : `${Math.max(0, Math.ceil(left / 1000))}`;
+  if (tm.textContent !== txt) tm.textContent = txt;
+  tm.classList.toggle('low', left != null && left < 10000);
+}
+
+function lobbyPanel(game, s, panel) {
+  const isHost = game.room.isHost;
+  const box = el('div', 'lobbybar');
+  const code = el('button', 'code', `部屋 <b>${esc(s.code)}</b> <small>招待</small>`);
+  code.onclick = async () => {
+    const url = `${location.origin}${location.pathname}?room=${s.code}`;
+    try {
+      if (navigator.share) await navigator.share({ title: 'トラップパーティー', text: `部屋 ${s.code} で遊ぼう`, url });
+      else {
+        await navigator.clipboard.writeText(url);
+        toast('招待リンクをコピーしました');
+      }
+    } catch {
+      /* やめた */
+    }
+  };
+  box.append(code);
+  const sp = el('button', 'sbtn', 'キャラ');
+  sp.onclick = () => openSpecies(game);
+  box.append(sp);
+  if (isHost) {
+    const pu = el('button', `sbtn${s.settings.punch ? ' on' : ''}`, `パンチ ${s.settings.punch ? 'あり' : 'なし'}`);
+    pu.onclick = () => game.room.send({ type: 'settings', punch: !s.settings.punch });
+    const tg = el('button', 'sbtn', `目標 ${s.settings.target}点`);
+    tg.onclick = () => {
+      const opts = [30, 60, 100];
+      game.room.send({ type: 'settings', target: opts[(opts.indexOf(s.settings.target) + 1) % opts.length] });
+    };
+    box.append(pu, tg);
+  } else box.append(el('span', 'small', `パンチ ${s.settings.punch ? 'あり' : 'なし'}・目標 ${s.settings.target}点`));
+  const out = el('button', 'sbtn quit', '退出');
+  out.onclick = () => {
+    if (confirm(isHost ? '部屋を閉じますか？' : '部屋から出ますか？')) game.quit();
+  };
+  box.append(out);
+  panel.append(box);
+  const n = s.players.length;
+  const voted = s.players.filter((p) => s.votes[p.id]).length;
+  panel.append(el('div', 'hint', n < 2 ? '入口に入るとステージが決まります（ひとりでも遊べます）' : `入口に入ってステージを選ぼう（${voted}/${n}人）`));
+}
+
+function openSpecies(game) {
+  const cur = game.state.players.find((p) => p.id === game.me.id).species;
+  const ov = el('div', 'modal');
+  const card = el('div', 'card');
+  card.append(el('h3', '', 'キャラを選ぶ'));
+  card.append(
+    speciesPicker(cur, (id) => {
+      game.me.species = id;
+      game.room.send({ type: 'species', species: id });
+      try {
+        localStorage.setItem('tp-species', id);
+      } catch {
+        /* 無視 */
+      }
+      ov.remove();
+    }),
+  );
+  const close = el('button', 'sbtn', '閉じる');
+  close.onclick = () => ov.remove();
+  card.append(close);
+  ov.append(card);
+  ov.onclick = (e) => e.target === ov && ov.remove();
+  document.body.append(ov);
+}
+
+function pickPanel(game, s, panel) {
+  const mine = s.holding[game.me.id];
+  panel.append(el('h2', 'ttl', mine ? `${PART_BY_ID[mine].name} をとった！ みんなを待っています` : `ラウンド ${s.round}：パーツをひとつ選ぼう`));
+  const grid = el('div', 'box');
+  for (const b of s.box) {
+    const def = PART_BY_ID[b.type];
+    const card = el('button', `pcard cat-${def.cat}${b.by ? ' taken' : ''}${b.by === game.me.id ? ' mine' : ''}`);
+    card.append(partCanvas(b.type, 54), el('b', '', esc(def.name)), el('small', '', def.cat));
+    if (b.by) {
+      const who = s.players.find((p) => p.id === b.by);
+      if (who) {
+        const t = el('div', 'taker');
+        t.append(creatureCanvas(who.species, 22), el('span', '', esc(who.name)));
+        card.append(t);
+      }
+    }
+    card.disabled = !!b.by || !!mine;
+    card.onclick = () => {
+      game.room.send({ type: 'pick', slot: b.slot });
+      sfx('pick');
+    };
+    grid.append(card);
+  }
+  panel.append(grid);
+}
+
+function placePanel(game, s, panel) {
+  const type = s.holding[game.me.id];
+  const done = s.placed[game.me.id] || game.place.sent;
+  const waiting = s.players.filter((p) => !p.late && !s.placed[p.id]).length;
+  if (!type || done) {
+    panel.append(el('div', 'note', `置きました。あと ${waiting} 人を待っています`));
+    return;
+  }
+  const def = PART_BY_ID[type];
+  const bar = el('div', 'placebar');
+  bar.append(el('div', 'pname', `<b>${esc(def.name)}</b><small>${def.bomb ? '置いた所のまわりのパーツをこわす' : '画面をなぞって場所を決める'}</small>`));
+  const rot = el('button', 'pbtn', '↻ 回転');
+  rot.disabled = !!def.noRot;
+  rot.onclick = () => game.rotate();
+  const ok = el('button', 'pbtn go', def.bomb ? 'ばくはつ' : '置く');
+  ok.onclick = () => {
+    game.confirmPlace();
+    sfx('place');
+  };
+  const skip = el('button', 'pbtn sub', 'パス');
+  skip.onclick = () => {
+    game.place.sent = true;
+    game.room.send({ type: 'skip' });
+  };
+  bar.append(rot, ok, skip);
+  panel.append(bar);
+}
+
+const CAT_COLOR = { goal: '#9cc59a', first: '#e8c77e', solo: '#d9a3c6', trap: '#d98f86', coin: '#e6cf6a' };
+const CAT_NAME = { goal: 'ゴール', first: '一番乗り', solo: 'ひとりだけ', trap: 'ワナ', coin: 'コイン' };
+
+function scorePanel(game, s, panel) {
+  const last = s.last || { pts: {}, verdict: 'ok' };
+  const card = el('div', 'scorecard');
+  const head = last.verdict === 'easy' ? '全員ゴール！ かんたんすぎたので点なし' : last.verdict === 'hard' ? 'だれもゴールできず… 点なし' : `ラウンド ${s.round} の結果`;
+  card.append(el('h2', `ttl v-${last.verdict}`, head));
+  const target = s.settings.target;
+  const rows = el('div', 'rows');
+  const grow = [];
+  for (const p of [...s.players].sort((a, b) => b.score - a.score)) {
+    const pt = last.pts[p.id] || {};
+    const gain = Object.values(pt).reduce((a, b) => a + b, 0);
+    const row = el('div', `row${p.id === game.me.id ? ' me' : ''}`);
+    const who = el('div', 'who');
+    who.append(creatureCanvas(p.species, 28, gain > 0 ? 'dance' : 'idle'), el('b', '', esc(p.name)));
+    const bar = el('div', 'bar');
+    const base = el('i', 'seg base');
+    base.style.width = `${(Math.min(target, p.score - gain) / target) * 100}%`;
+    bar.append(base);
+    for (const k of ['goal', 'first', 'solo', 'trap', 'coin']) {
+      if (!pt[k]) continue;
+      const seg = el('i', 'seg');
+      seg.style.background = CAT_COLOR[k];
+      seg.style.width = '0%';
+      seg.title = CAT_NAME[k];
+      bar.append(seg);
+      grow.push([seg, `${(pt[k] / target) * 100}%`]);
+    }
+    row.append(who, bar, el('span', 'num', `${p.score}${gain ? `<small>+${gain}</small>` : ''}`));
+    rows.append(row);
+  }
+  card.append(rows);
+  const legend = el('div', 'legend');
+  for (const k of ['goal', 'first', 'solo', 'trap', 'coin']) legend.append(el('span', '', `<i style="background:${CAT_COLOR[k]}"></i>${CAT_NAME[k]} ${PTS[k]}`));
+  card.append(legend);
+  panel.append(card);
+  // 少し待ってから、増えた分が順番に伸びる
+  grow.forEach(([seg, w], i) => setTimeout(() => (seg.style.width = w), 400 + i * 260));
+}
+
+function winPanel(game, s, panel) {
+  const w = s.players.find((p) => p.id === s.winner);
+  const card = el('div', 'wincard');
+  if (w) {
+    card.append(creatureCanvas(w.species, 96, 'dance'));
+    card.append(el('h2', '', `${esc(w.name)} の勝ち！`));
+  }
+  card.append(el('div', 'small', 'まもなくロビーにもどります'));
+  panel.append(card);
+  sfx('win');
+}

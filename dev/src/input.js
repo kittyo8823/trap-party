@@ -63,7 +63,26 @@ export class Input {
     };
     stick.addEventListener('pointerup', end);
     stick.addEventListener('pointercancel', end);
-    // 右側のボタン
+    // 右半分：どこをタップしてもジャンプ（押している間は高く跳ぶ）
+    const jz = root.querySelector('.jumpzone');
+    if (jz) {
+      const held = new Set();
+      jz.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        held.add(e.pointerId);
+        jz.setPointerCapture(e.pointerId);
+        this.touch.jump = true;
+        this.jumpTap = true;
+        this.ripple(jz, e);
+      });
+      const up = (e) => {
+        held.delete(e.pointerId);
+        if (!held.size) this.touch.jump = false;
+      };
+      jz.addEventListener('pointerup', up);
+      jz.addEventListener('pointercancel', up);
+    }
+    // 小さいボタン（パンチ・アピール）
     for (const b of root.querySelectorAll('[data-btn]')) {
       const k = b.dataset.btn;
       const on = (e) => {
@@ -82,6 +101,16 @@ export class Input {
     }
   }
 
+  ripple(zone, e) {
+    const r = zone.getBoundingClientRect();
+    const d = document.createElement('i');
+    d.className = 'ripple';
+    d.style.left = `${e.clientX - r.left}px`;
+    d.style.top = `${e.clientY - r.top}px`;
+    zone.append(d);
+    setTimeout(() => d.remove(), 400);
+  }
+
   /** 今の入力。〜Pressed は押した瞬間だけ true */
   read() {
     const k = this.keys;
@@ -95,6 +124,10 @@ export class Input {
       emote: k.has('KeyC') || t.emote,
       next: k.has('KeyN') || t.next,
     };
+    if (this.jumpTap) {
+      cur.jump = true;
+      this.jumpTap = false;
+    }
     const out = { ...cur };
     for (const key of ['jump', 'punch', 'emote', 'next']) out[`${key}Pressed`] = cur[key] && !this.prev[key];
     out.next = out.nextPressed;
