@@ -5,6 +5,9 @@ import { connect, HostRoom, GuestRoom } from './net.js';
 import { normalizeCode, cleanName } from './room.js';
 import { SPECIES } from './creatures.js';
 import * as UI from './ui.js';
+import { PARTS } from './parts.js';
+import { STAGE_BY_ID, loadStage } from './stages.js';
+import { canPlace } from './world.js';
 
 const $ = (s) => document.querySelector(s);
 const store = {
@@ -50,13 +53,13 @@ function title(msg) {
   const card = document.createElement('div');
   card.className = 'tcard';
   card.innerHTML = `
-    <h1>トラップパーティー</h1>
-    <p class="sub">パーツを置いて、みんなでゴールをめざそう（2〜4人）</p>
-    <label class="row">なまえ <input id="nm" maxlength="8" placeholder="8文字まで" value=""></label>
+    <h1>TRAP PARTY<small>トラップパーティー</small></h1>
+    <p class="sub">罠を仕掛けて、ゴールを奪え ― 2〜4人オンライン</p>
+    <label class="row">プレイヤー名 <input id="nm" maxlength="8" placeholder="8文字まで" value=""></label>
     <div class="spwrap"></div>
     <div class="acts">
-      <button id="mk" class="big">部屋をつくる</button>
-      <div class="join"><input id="cd" maxlength="6" placeholder="部屋コード" autocapitalize="characters"><button id="jn" class="big sub2">参加する</button></div>
+      <button id="mk" class="big">ルーム作成</button>
+      <div class="join"><input id="cd" maxlength="6" placeholder="ルームコード" autocapitalize="characters"><button id="jn" class="big sub2">参加</button></div>
     </div>
     <p class="msg"></p>`;
   t.append(card);
@@ -69,7 +72,7 @@ function title(msg) {
   const msgEl = card.querySelector('.msg');
   if (msg) msgEl.textContent = msg;
   const ready = () => {
-    me.name = cleanName(nm.value) || 'ななし';
+    me.name = cleanName(nm.value) || 'PLAYER';
     store.set('tp-name', me.name);
     store.set('tp-species', me.species);
     UI.unlockAudio();
@@ -80,26 +83,26 @@ function title(msg) {
   };
   card.querySelector('#mk').onclick = async () => {
     ready();
-    busy(true, 'つないでいます…');
+    busy(true, '接続中…');
     try {
       const client = await connect();
       start(await HostRoom.create(client, me));
     } catch {
-      busy(false, 'つながりませんでした。通信を確かめてもう一度');
+      busy(false, '接続できなかった。通信を確認してもう一度');
     }
   };
   card.querySelector('#jn').onclick = async () => {
     ready();
     const code = normalizeCode(cd.value);
-    if (code.length !== 6) return busy(false, '部屋コード（6文字）を入れてね');
-    busy(true, 'さがしています…');
+    if (code.length !== 6) return busy(false, 'ルームコード（6文字）を入力');
+    busy(true, '検索中…');
     let client;
     try {
       client = await connect();
       start(await GuestRoom.join(client, code, me));
     } catch (e) {
       if (client) client.end(true);
-      busy(false, e.message === 'notfound' ? 'その部屋は見つかりません' : e.message === 'full' ? '満員です（4人まで）' : 'つながりませんでした。もう一度ためしてね');
+      busy(false, e.message === 'notfound' ? 'ルームが見つからない' : e.message === 'full' ? '満員（最大4人）' : '接続できなかった。もう一度');
     }
   };
 }
@@ -114,7 +117,7 @@ function start(room) {
     location.href = location.pathname + location.search.replace(/[?&]room=[^&]*/, '').replace(/^&/, '?');
   };
   room.onClosed = () => {
-    UI.toast('部屋が閉じられました', 3000);
+    UI.toast('ルームが閉じられた', 3000);
     setTimeout(() => game.quit(), 1500);
   };
   addEventListener('pagehide', () => {
@@ -130,3 +133,30 @@ function start(room) {
 }
 
 title();
+
+// テスト用（?broker= のときだけ）：ステージとパーツを直接用意してレースにする
+if (new URLSearchParams(location.search).has('broker')) {
+  window.__testSetup = (r, id, i) => {
+    const stage = loadStage(STAGE_BY_ID[id]);
+    r.stageId = id;
+    r.parts = [];
+    const types = PARTS.filter((d) => !d.bomb).slice(i * 5, i * 5 + 5).map((d) => d.id);
+    let n = 0;
+    for (const type of types) {
+      found: for (let k = 0; k < 400; k++) {
+        const x = 4 + ((k * 7 + n * 5) % 22);
+        const y = 2 + ((k * 3 + n) % 12);
+        if (canPlace(stage, r.parts, type, x, y, k % 4)) {
+          r.parts.push({ uid: r.uid++, type, x, y, rot: k % 4, owner: r.hostId });
+          n++;
+          break found;
+        }
+      }
+    }
+    r.results = {};
+    r.phase = 'race';
+    r.seq++;
+    r.at = Date.now();
+    return types.join(',');
+  };
+}

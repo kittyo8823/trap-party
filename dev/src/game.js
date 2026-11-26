@@ -1,14 +1,15 @@
 // ゲーム本体：場面（ロビー・パーツ選び・設置・レース・得点・優勝）ごとの動きと描画
 import { TILE, COLS, ROWS, VIEW_W, VIEW_H, P, newBody, step } from './physics.js';
-import { drawCreature, poseOf, BY_SPECIES } from './creatures.js';
-import { drawBackground, drawTerrain, drawFlag, drawStartPad, drawName, setScale, blob, hash } from './draw.js';
-import { drawPart, drawArrow, PART_BY_ID, partCells } from './parts.js';
+import { drawCreatureInked, poseOf } from './creatures.js';
+import { drawBackground, drawTerrain, drawLiquids, drawFlag, drawStartPad, drawName, setScale, rrect, fillInk, FONT, INK } from './draw.js';
+import { drawPart, drawArrow, drawBeam, PART_BY_ID, partCells, moverPos } from './parts.js';
 import { LOBBY, STAGE_BY_ID, loadStage } from './stages.js';
 import { World, canPlace, inZone } from './world.js';
 import { TIME, PTS } from './room.js';
 import * as UI from './ui.js';
 
 const lobbyStage = loadStage(LOBBY);
+const ITEM_NAME = { jetpack: 'ジェットパック', clock: 'スロー', wing: '空中ジャンプ', boots: '俊足', shield: 'バリア', balloon: '風船' };
 
 export class Game {
   constructor(canvas, input, room) {
@@ -23,14 +24,15 @@ export class Game {
     this.seq = -1;
     this.stage = lobbyStage;
     this.world = new World(lobbyStage, []);
+    this.camX = VIEW_W / 2;
     this.p = this.spawn();
-    this.fx = { springs: {}, puffs: [] };
+    this.fx = { springs: {}, puffs: [], texts: [] };
     this.place = { x: 14, y: 6, rot: 0, sent: false };
     this.lastSend = 0;
     room.onState = (s) => this.setState(s);
     room.onPos = (m) => this.gotPos(m);
     room.onEvt = (m) => this.gotEvt(m);
-    room.onError = (e) => UI.toast(e === 'spot' ? 'そこには置けません' : e === 'full' ? '満員です' : '操作できませんでした');
+    room.onError = (e) => UI.toast(e === 'spot' ? 'そこには置けない' : e === 'full' ? '満員' : '操作できなかった');
     if (room.state) this.setState(room.state);
     this.resize();
     addEventListener('resize', () => this.resize());
@@ -84,13 +86,13 @@ export class Game {
       this.stage = loadStage(STAGE_BY_ID[s.stageId]);
       this.world = new World(this.stage, s.parts);
     }
-    if (phase === 'place') this.place = { x: this.stage.start.x + 6, y: Math.max(1, this.stage.start.y - 4), rot: 0, sent: false };
+    if (phase === 'place') this.place = { x: Math.min(COLS - 2, this.stage.start.x + 6), y: Math.max(1, this.stage.start.y - 4), rot: 0, sent: false };
     if (phase === 'race') {
       this.p = this.spawn();
       this.raceStart = performance.now() + TIME.countdown;
       this.reported = false;
       this.rt = 0;
-      this.world.coinTaken = new Set();
+      this.world.reset();
       this.others.clear();
     }
     if (phase === 'score') UI.sfx('score');
@@ -100,7 +102,27 @@ export class Game {
     const st = this.stage.start;
     // 4人が重ならないように少しずらす
     const i = this.state ? Math.max(0, this.state.players.findIndex((p) => p.id === this.me.id)) : 0;
-    return Object.assign(newBody(st.x * TILE + 3 + (i - 1.5) * 3, st.y * TILE + TILE - P.h), { dead: false, dancing: false, deadT: 0, punchT: 0, punchCd: 0, stun: 0, fuel: 0, coin: false, land: 0, emote: 0, by: null });
+    return Object.assign(newBody(st.x * TILE + 3 + (i - 1.5) * 3, st.y * TILE + TILE - P.h), {
+      dead: false,
+      dancing: false,
+      deadT: 0,
+      punchT: 0,
+      punchCd: 0,
+      stun: 0,
+      fuel: 0,
+      coin: false,
+      land: 0,
+      emote: 0,
+      by: null,
+      slowT: 0,
+      wings: 0,
+      speedT: 0,
+      shield: false,
+      invT: 0,
+      floatT: 0,
+      boostT: 0,
+      mover: null,
+    });
   }
 
   // ---- 1コマごとの処理 ----
@@ -122,6 +144,7 @@ export class Game {
     if (!s) return;
     for (const k of Object.keys(this.fx.springs)) if (--this.fx.springs[k] <= 0) delete this.fx.springs[k];
     this.fx.puffs = this.fx.puffs.filter((f) => ++f.t < f.life);
+    this.fx.texts = this.fx.texts.filter((f) => ++f.t < 70);
     const ph = s.phase;
     const late = (s.players.find((p) => p.id === this.me.id) || {}).late;
     if (ph === 'race' && !late) {
@@ -131,35 +154,41 @@ export class Game {
         UI.sfx(n === 0 ? 'go' : 'count');
       }
     }
-    if (late) {
-      /* 次のラウンドから */
-    } else if (ph === 'lobby') {
-      this.simPlayer(inp, 0);
+    if (ph === 'lobby') {
+      this.world.rt = this.t;
+      this.simPlayer(inp, this.t);
       this.lobbyVote();
     } else if (ph === 'race') {
       if (now >= this.raceStart) {
-        this.rt++;
-        this.simPlayer(inp, this.rt);
+        // スロー時計：自分のまわりの時間がゆっくり進む
+        this.rt += this.p.slowT > 0 ? 0.45 : 1;
+        this.world.rt = this.rt;
+        if (!late) this.simPlayer(inp, this.rt);
+        const bodies = [this.p, ...[...this.others.values()].filter((o) => o.seq === s.seq && !o.dead).map((o) => ({ x: o.x, y: o.y, w: P.w, h: P.h }))];
+        this.world.triggerIcicles(bodies, this.rt);
       }
-    }
+    } else this.world.rt = this.t;
     // 位置を送る（ロビーとレース中）
     if ((ph === 'lobby' || ph === 'race') && this.t - this.lastSend >= 4) {
       this.lastSend = this.t;
       const p = this.p;
-      this.room.sendPos({ s: s.seq, x: +p.x.toFixed(1), y: +p.y.toFixed(1), vx: +p.vx.toFixed(2), vy: +p.vy.toFixed(2), f: p.face, c: p.crouch ? 1 : 0, d: p.dead ? 1 : 0, n: p.dancing ? 1 : 0, g: p.onGround ? 1 : 0, w: p.onWall, u: p.punchT > 0 ? 1 : 0, j: p.fuel > 0 ? 1 : 0, e: p.emote > 0 ? 1 : 0 });
+      this.room.sendPos({ s: s.seq, x: +p.x.toFixed(1), y: +p.y.toFixed(1), vx: +p.vx.toFixed(2), vy: +p.vy.toFixed(2), f: p.face, c: p.crouch ? 1 : 0, d: p.dead ? 1 : 0, n: p.dancing ? 1 : 0, g: p.onGround ? 1 : 0, w: p.onWall, u: p.punchT > 0 ? 1 : 0, j: p.fuel > 0 ? 1 : 0, e: p.emote > 0 ? 1 : 0, h: p.shield ? 1 : 0, b: p.floatT > 0 ? 1 : 0 });
     }
     // ほかの人の表示位置をなめらかに
     for (const o of this.others.values()) {
       const k = 0.35;
       o.x += (o.tx + o.vx * 2 - o.x) * k;
       o.y += (o.ty + o.vy * 2 - o.y) * k;
-      if (o.land > 0) o.land++;
+      if (o.land > 0 && ++o.land > 10) o.land = 0;
     }
+    // 視点（背景の奥行き用）
+    this.camX += (this.p.x - this.camX) * 0.05;
   }
 
   simPlayer(inp, rt) {
     const p = this.p;
     const s = this.state;
+    const w = this.world;
     if (p.dead) {
       p.deadT++;
       p.vy += 0.25;
@@ -184,29 +213,58 @@ export class Game {
       p.emote--;
       if (use.left || use.right || use.jumpPressed) p.emote = 0;
     }
+    // 動く床に乗っていたら一緒に動く
+    if (p.mover) {
+      const a = moverPos(p.mover, rt - (p.slowT > 0 ? 0.45 : 1));
+      const b = moverPos(p.mover, rt);
+      p.x += b.x - a.x;
+      p.y += b.y - a.y;
+    }
+    // 時間で切れる効果
+    if (p.slowT > 0) p.slowT--;
+    if (p.speedT > 0) p.speedT--;
+    if (p.invT > 0) p.invT--;
+    if (p.boostT > 0) p.boostT--;
+    if (p.floatT > 0) p.floatT--;
+    const base = this.stage.mods || {};
+    w.mods = { gravity: (base.gravity || 1) * (p.floatT > 0 ? 0.55 : 1), fall: (base.fall || 1) * (p.floatT > 0 ? 0.3 : 1), speed: p.speedT > 0 ? 1.45 : 1 };
+    // 翼：空中でもう一度ジャンプ
+    const canWing = use.jumpPressed && !p.onGround && !p.onWall && p.coyote <= 0 && p.wings > 0;
     const wasGround = p.onGround;
-    step(p, use, this.world);
+    step(p, use, w);
+    if (canWing && !p.jumped && !p.wallJumped) {
+      p.vy = -P.jumpV * 0.92;
+      p.wings--;
+      p.buffer = 0;
+      this.puff(p.x + p.w / 2, p.y + p.h, 4);
+      UI.sfx('jump');
+    }
+    p.mover = p.onGround ? w.standingMover(p) : null;
     if (p.onGround && !wasGround) {
       p.land = 1;
       this.puff(p.x + p.w / 2, p.y + p.h, 3);
     }
     if (p.land > 0 && ++p.land > 10) p.land = 0;
     if (p.jumped || p.wallJumped) {
-      this.puff(p.x + p.w / 2, p.y + p.h, 2);
+      this.puff(p.x + p.w / 2 + (p.wallJumped ? p.face * -5 : 0), p.y + p.h, 2);
+      UI.sfx('jump');
       p.jumped = p.wallJumped = false;
     }
-    // ベルトコンベア・バネ
-    this.world.surfaces(p, this.fx);
+    // バネ・コンベア・送風機など
+    for (const e of w.surfaces(p, this.fx)) {
+      if (e.type === 'crumble') this.room.sendEvt({ type: 'crumble', uid: e.uid });
+      if (e.type === 'spring' || e.type === 'bumper') UI.sfx('spring');
+    }
     if (p.convey) {
       const nx = p.x + p.convey;
-      if (!this.world.solidAt(Math.floor((p.convey > 0 ? nx + p.w : nx) / TILE), Math.floor((p.y + p.h / 2) / TILE))) p.x = nx;
+      if (!w.solidAt(Math.floor((p.convey > 0 ? nx + p.w : nx) / TILE), Math.floor((p.y + p.h / 2) / TILE))) p.x = nx;
     }
     // ジェットパック
     if (p.fuel > 0) {
       p.fuel--;
       if (inp.jump && !p.onGround) {
         p.vy = Math.max(p.vy - 0.7, -3.4);
-        if (this.t % 3 === 0) this.puff(p.x + p.w / 2 - p.face * 4, p.y + p.h, 1);
+        if (this.t % 3 === 0) this.puff(p.x + p.w / 2 - p.face * 4, p.y + p.h, 1, '#ffd08a');
       }
     }
     // パンチ
@@ -215,6 +273,7 @@ export class Game {
     if (inp.punchPressed && s.settings.punch && p.punchCd <= 0) {
       p.punchT = 14;
       p.punchCd = 32;
+      UI.sfx('swing');
       const hb = { x: p.face > 0 ? p.x + p.w - 2 : p.x - 12, y: p.y - 2, w: 14, h: p.h + 4 };
       for (const [id, o] of this.others) {
         if (o.dead || o.dance || o.seq !== s.seq) continue;
@@ -224,23 +283,53 @@ export class Game {
         }
       }
     }
-    // ワナ・アイテム・ゴール
-    const hz = this.world.hazard(p, rt);
-    if (hz) return this.die(hz.by);
-    for (const it of this.world.items(p)) {
-      if (it.item === 'coin' && !p.coin) {
-        p.coin = true;
-        this.world.coinTaken.add(it.pl.uid);
-        this.room.sendEvt({ type: 'coin', uid: it.pl.uid });
-        UI.sfx('coin');
-      } else if (it.item === 'jetpack' && p.fuel < 60) {
-        p.fuel = 170;
-        UI.sfx('jet');
+    // ワナ
+    if (p.invT <= 0) {
+      const hz = w.hazard(p, rt);
+      if (hz) {
+        if (hz.mine != null) {
+          this.room.sendEvt({ type: 'mine', uid: hz.mine });
+          UI.sfx('boom');
+        }
+        if (p.shield && hz.what !== 'fall') {
+          // バリアで1回だけ助かる
+          p.shield = false;
+          p.invT = 70;
+          p.vy = -5;
+          p.vx = -p.face * 2;
+          this.puff(p.x + p.w / 2, p.y + p.h / 2, 8, '#9fd6ff');
+          UI.sfx('hit');
+        } else return this.die(hz.by);
       }
     }
-    if (s.phase === 'race' && this.world.atGoal(p)) {
+    // アイテム
+    for (const it of w.items(p)) {
+      const k = it.item;
+      if (k === 'coin') {
+        if (p.coin) continue;
+        p.coin = true;
+        w.coinTaken.add(it.pl.uid);
+        this.room.sendEvt({ type: 'coin', uid: it.pl.uid });
+        UI.sfx('coin');
+        this.floatText('COIN', p, '#ffd23f');
+        continue;
+      }
+      p.got = p.got || {};
+      if (p.got[it.pl.uid] > this.t) continue; // 同じアイテムを続けて取らない
+      p.got[it.pl.uid] = this.t + 120;
+      if (k === 'jetpack') p.fuel = 170;
+      else if (k === 'clock') p.slowT = 300;
+      else if (k === 'wing') p.wings = Math.max(p.wings, 1) + 1;
+      else if (k === 'boots') p.speedT = 360;
+      else if (k === 'shield') p.shield = true;
+      else if (k === 'balloon') p.floatT = 300;
+      UI.sfx('item');
+      this.floatText(ITEM_NAME[k] || k, p);
+    }
+    if (s.phase === 'race' && w.atGoal(p)) {
       p.dancing = true;
       UI.sfx('goal');
+      this.floatText('GOAL!', p, '#ffd23f');
       if (!this.reported) {
         this.reported = true;
         this.room.send({ type: 'report', goal: true, coin: p.coin });
@@ -257,7 +346,7 @@ export class Game {
     p.vx = -p.face * 1;
     p.by = by;
     UI.sfx('die');
-    this.puff(p.x + p.w / 2, p.y + p.h / 2, 6);
+    this.puff(p.x + p.w / 2, p.y + p.h / 2, 8);
     if (this.state.phase === 'race' && !this.reported) {
       this.reported = true;
       this.room.send({ type: 'report', goal: false, by });
@@ -268,7 +357,7 @@ export class Game {
     const p = this.p;
     let v = null;
     for (const d of this.stage.doors) {
-      const r = { x: d.x * TILE - 6, y: (d.y - 1) * TILE, w: TILE + 12, h: TILE * 2 };
+      const r = { x: d.x * TILE - 4, y: (d.y - 1) * TILE, w: TILE + 8, h: TILE * 2 };
       if (p.x < r.x + r.w && p.x + p.w > r.x && p.y < r.y + r.h && p.y + p.h > r.y && !p.dead) v = d.stage.id;
     }
     // 入口に少しのあいだ立っていたら決定（通りすぎただけでは選ばない）
@@ -284,8 +373,11 @@ export class Game {
     }
   }
 
-  puff(x, y, n) {
-    for (let i = 0; i < n; i++) this.fx.puffs.push({ x: x + (Math.random() - 0.5) * 6, y, vx: (Math.random() - 0.5) * 0.8, vy: -Math.random() * 0.6, t: 0, life: 18 + Math.random() * 10, r: 1.5 + Math.random() * 1.5 });
+  puff(x, y, n, color = '#ffffff') {
+    for (let i = 0; i < n; i++) this.fx.puffs.push({ x: x + (Math.random() - 0.5) * 6, y, vx: (Math.random() - 0.5) * 1, vy: -Math.random() * 0.7, t: 0, life: 16 + Math.random() * 10, r: 1.4 + Math.random() * 1.6, color });
+  }
+  floatText(text, p, color = '#ffffff') {
+    this.fx.texts.push({ text, x: p.x + p.w / 2, y: p.y - 18, t: 0, color });
   }
 
   // ---- 通信 ----
@@ -296,7 +388,7 @@ export class Game {
       this.others.set(m.id, o);
     }
     if (!o.g && m.g) o.land = 1;
-    Object.assign(o, { tx: m.x, ty: m.y, vx: m.vx, vy: m.vy, face: m.f, crouch: m.c, dead: m.d, dance: m.n, g: m.g, wall: m.w, punch: m.u, jet: m.j, emote: m.e, seq: m.s, seen: performance.now() });
+    Object.assign(o, { tx: m.x, ty: m.y, vx: m.vx, vy: m.vy, face: m.f, crouch: m.c, dead: m.d, dance: m.n, g: m.g, wall: m.w, punch: m.u, jet: m.j, emote: m.e, shield: m.h, balloon: m.b, seq: m.s, seen: performance.now() });
     if (Math.abs(o.x - m.x) > 40 || Math.abs(o.y - m.y) > 40) {
       o.x = m.x;
       o.y = m.y;
@@ -313,6 +405,11 @@ export class Game {
       this.puff(p.x + p.w / 2, p.y + p.h / 2, 4);
       UI.sfx('hit');
     } else if (m.type === 'coin') this.world.coinTaken.add(m.uid);
+    else if (m.type === 'crumble' && !this.world.crumbles.has(m.uid)) this.world.crumbles.set(m.uid, this.world.rt);
+    else if (m.type === 'mine' && !this.world.mines.has(m.uid)) {
+      this.world.mines.set(m.uid, this.world.rt);
+      UI.sfx('boom');
+    }
   }
 
   // ---- 設置の操作（画面をなぞってパーツを動かす） ----
@@ -320,12 +417,12 @@ export class Game {
     const move = (e) => {
       if (!this.state || this.state.phase !== 'place' || this.place.sent) return;
       const q = this.toGame(e.clientX, e.clientY);
-      // 指の少し上に出す（指で隠れないように）
       const def = PART_BY_ID[this.state.holding[this.me.id]];
       if (!def) return;
       const cells = partCells({ type: def.id, x: 0, y: 0, rot: this.place.rot });
       const w = Math.max(...cells.map((c) => c[0])) + 1;
       const h = Math.max(...cells.map((c) => c[1])) + 1;
+      // 指の少し上に出す（指で隠れないように）
       this.place.x = Math.max(0, Math.min(COLS - w, Math.round(q.x / TILE - w / 2)));
       this.place.y = Math.max(0, Math.min(ROWS - h, Math.round((q.y - (e.pointerType === 'touch' ? 26 : 0)) / TILE - h / 2)));
     };
@@ -348,7 +445,7 @@ export class Game {
     return type && canPlace(this.stage, s.parts, type, this.place.x, this.place.y, this.place.rot);
   }
   confirmPlace() {
-    if (!this.canPlaceNow()) return UI.toast('そこには置けません');
+    if (!this.canPlaceNow()) return UI.toast('そこには置けない');
     this.place.sent = true;
     this.room.send({ type: 'place', x: this.place.x, y: this.place.y, rot: this.place.rot });
   }
@@ -358,7 +455,7 @@ export class Game {
     const g = this.g;
     const v = this.view;
     g.setTransform(1, 0, 0, 1, 0, 0);
-    g.fillStyle = '#e9e5dc';
+    g.fillStyle = '#14161f';
     g.fillRect(0, 0, this.cv.width, this.cv.height);
     g.setTransform(v.s * v.dpr, 0, 0, v.s * v.dpr, v.ox * v.dpr, v.oy * v.dpr);
     g.save();
@@ -367,67 +464,137 @@ export class Game {
     g.clip();
     const s = this.state;
     const stage = this.stage;
-    drawBackground(g, stage.def.theme);
+    const racing = s && s.phase === 'race';
+    const rt = racing ? this.rt : this.t;
+    drawBackground(g, stage.def.theme, this.camX);
     drawTerrain(g, stage);
+    drawLiquids(g, stage, this.t);
     if (s && s.phase === 'lobby') this.drawDoors(g);
     if (stage !== lobbyStage) {
       drawStartPad(g, stage.start.x * TILE, stage.start.y * TILE);
-      drawFlag(g, stage.goal.x * TILE, (stage.goal.y + 1) * TILE, this.t);
+      drawFlag(g, stage.goal.x * TILE + 3, (stage.goal.y + 1) * TILE, this.t);
     }
     // パーツ
-    const rt = s && s.phase === 'race' ? this.rt : this.t;
     for (const pl of this.world.parts) {
-      if (PART_BY_ID[pl.type].item === 'coin' && this.world.coinTaken.has(pl.uid) && s.phase === 'race') continue;
-      drawPart(g, pl, rt, { springT: this.fx.springs[pl.uid] });
+      if (PART_BY_ID[pl.type].item === 'coin' && this.world.coinTaken.has(pl.uid) && racing) continue;
+      drawPart(g, pl, rt, this.world.partState(pl, this.fx));
     }
-    if (s && s.phase === 'race') for (const a of this.world.arrows(this.rt)) drawArrow(g, a.x, a.y, a.dx, a.dy);
+    for (const b of this.world.beams(rt)) drawBeam(g, b.x0, b.y0, b.x1, b.y1, b.s, this.t);
+    if (racing) for (const a of this.world.arrows(this.rt)) drawArrow(g, a.x, a.y, a.dx, a.dy, a.kind);
     if (s && s.phase === 'place') this.drawPlacing(g);
     // 煙
     for (const f of this.fx.puffs) {
-      g.fillStyle = `rgba(255,255,255,${0.7 * (1 - f.t / f.life)})`;
-      blob(g, f.x + f.vx * f.t, f.y + f.vy * f.t, f.r * (1 + f.t / f.life), f.r * (1 + f.t / f.life), f.t, 8, 0.1);
+      g.globalAlpha = 0.85 * (1 - f.t / f.life);
+      g.fillStyle = f.color;
+      g.beginPath();
+      g.arc(f.x + f.vx * f.t, f.y + f.vy * f.t, f.r * (1 + f.t / f.life), 0, Math.PI * 2);
       g.fill();
     }
+    g.globalAlpha = 1;
     // キャラ
     if (s && (s.phase === 'lobby' || s.phase === 'race' || s.phase === 'win')) this.drawPlayers(g, now);
+    // 浮かぶ文字
+    g.textAlign = 'center';
+    for (const f of this.fx.texts) {
+      g.globalAlpha = Math.min(1, (70 - f.t) / 20);
+      g.font = `900 8px ${FONT}`;
+      g.lineWidth = 2.5;
+      g.strokeStyle = INK;
+      g.strokeText(f.text, f.x, f.y - f.t * 0.3);
+      g.fillStyle = f.color;
+      g.fillText(f.text, f.x, f.y - f.t * 0.3);
+    }
+    g.globalAlpha = 1;
+    // スロー時計の効果：画面のふちを青く
+    if (racing && this.p.slowT > 0) {
+      const gr = g.createRadialGradient(VIEW_W / 2, VIEW_H / 2, VIEW_H * 0.4, VIEW_W / 2, VIEW_H / 2, VIEW_W * 0.6);
+      gr.addColorStop(0, 'rgba(80,140,255,0)');
+      gr.addColorStop(1, 'rgba(80,140,255,0.28)');
+      g.fillStyle = gr;
+      g.fillRect(0, 0, VIEW_W, VIEW_H);
+    }
     g.restore();
     // カウントダウン
-    if (s && s.phase === 'race' && now < this.raceStart) {
-      const n = Math.ceil((this.raceStart - now) / 1000);
-      g.font = 'bold 54px "Zen Maru Gothic", sans-serif';
+    if (racing && now < this.raceStart + 600) {
+      const left = this.raceStart - now;
+      const txt = left > 0 ? String(Math.ceil(left / 1000)) : 'GO!';
+      const k = left > 0 ? 1 - (left % 1000) / 1000 : (now - this.raceStart) / 600;
+      g.save();
+      g.translate(VIEW_W / 2, VIEW_H / 2);
+      g.scale(1.4 - k * 0.4, 1.4 - k * 0.4);
+      g.globalAlpha = left > 0 ? 1 : 1 - k;
+      g.font = `900 52px ${FONT}`;
       g.textAlign = 'center';
-      g.fillStyle = 'rgba(255,255,255,0.75)';
-      g.fillText(String(n), VIEW_W / 2 + 2, VIEW_H / 2 + 18);
-      g.fillStyle = 'rgba(90,80,90,0.85)';
-      g.fillText(String(n), VIEW_W / 2, VIEW_H / 2 + 16);
+      g.textBaseline = 'middle';
+      g.lineWidth = 7;
+      g.strokeStyle = INK;
+      g.strokeText(txt, 0, 0);
+      g.fillStyle = left > 0 ? '#ffffff' : '#ffd23f';
+      g.fillText(txt, 0, 0);
+      g.restore();
+      g.textBaseline = 'alphabetic';
     }
   }
 
   drawPlayers(g, now) {
     const s = this.state;
-    const nameOf = (id) => (s.players.find((p) => p.id === id) || {}).name || '';
-    const spOf = (id) => (s.players.find((p) => p.id === id) || {}).species || 'cat';
+    const pl = (id) => s.players.find((p) => p.id === id) || {};
     for (const [id, o] of this.others) {
       if (!s.players.some((p) => p.id === id)) continue;
       if (o.seq !== s.seq || now - o.seen > 5000) continue;
       const pose = o.dead ? 'dead' : o.dance ? 'dance' : o.punch ? 'punch' : o.crouch ? 'crouch' : !o.g ? (o.wall ? 'wall' : o.vy < 0 ? 'jump' : 'fall') : Math.abs(o.vx) > 0.3 ? 'run' : o.emote ? 'dance' : 'idle';
-      this.drawOne(g, spOf(id), o.x, o.y, { pose, t: this.t, face: o.face || 1, land: o.land }, nameOf(id), false, o.jet);
+      this.drawOne(g, pl(id).species || 'cat', o.x, o.y, { pose, t: this.t, face: o.face || 1, land: o.land }, pl(id).name || '', false, { jet: o.jet, shield: o.shield, balloon: o.balloon });
     }
-    if ((s.players.find((q) => q.id === this.me.id) || {}).late) return;
+    if (pl(this.me.id).late) return;
     const p = this.p;
     const pose = p.emote > 0 && !p.dead ? 'dance' : poseOf(p);
-    this.drawOne(g, spOf(this.me.id), p.x, p.y, { pose, t: this.t, face: p.face, land: p.land }, nameOf(this.me.id), true, p.fuel > 0);
+    if (p.invT > 0 && Math.floor(p.invT / 4) % 2) return;
+    this.drawOne(g, pl(this.me.id).species || 'cat', p.x, p.y, { pose, t: this.t, face: p.face, land: p.land }, pl(this.me.id).name || '', true, { jet: p.fuel > 0, shield: p.shield, balloon: p.floatT > 0, wings: p.wings });
   }
-  drawOne(g, sp, x, y, st, name, me, jet) {
+  drawOne(g, sp, x, y, st, name, me, fx) {
     const cx = x + P.w / 2;
     const fy = y + (st.pose === 'crouch' ? P.crouchH : P.h);
-    if (jet) {
-      g.fillStyle = '#b4bccb';
-      blob(g, cx - st.face * 6, fy - 9, 2.4, 4, 3, 8, 0.05);
+    if (st.pose !== 'dead') {
+      g.fillStyle = 'rgba(10,10,30,0.22)';
+      g.beginPath();
+      g.ellipse(cx, fy, 6, 1.4, 0, 0, Math.PI * 2);
       g.fill();
     }
-    drawCreature(g, sp, cx, fy, st);
-    if (st.pose !== 'dead') drawName(g, name, cx, fy - 24, me);
+    if (fx.balloon) {
+      g.strokeStyle = INK;
+      g.lineWidth = 0.5;
+      g.beginPath();
+      g.moveTo(cx, fy - 12);
+      g.lineTo(cx + 2, fy - 24);
+      g.stroke();
+      g.beginPath();
+      g.ellipse(cx + 2, fy - 28, 4.2, 5, 0, 0, Math.PI * 2);
+      fillInk(g, '#f05a7a', 0.8);
+    }
+    if (fx.jet) {
+      rrect(g, cx - st.face * 7 - 2, fy - 12, 4, 8, 1.5);
+      fillInk(g, '#a9b1bc', 0.7);
+    }
+    drawCreatureInked(g, sp, cx, fy, st);
+    if (fx.wings) {
+      g.fillStyle = '#ffffff';
+      g.strokeStyle = INK;
+      g.lineWidth = 0.6;
+      for (let i = 0; i < Math.min(3, fx.wings); i++) {
+        g.beginPath();
+        g.ellipse(cx - st.face * (7 + i * 2), fy - 9 - i * 1.5, 3, 1.5, -0.5 * st.face, 0, Math.PI * 2);
+        g.fill();
+        g.stroke();
+      }
+    }
+    if (fx.shield) {
+      g.strokeStyle = `rgba(120,200,255,${0.6 + Math.sin(this.t * 0.2) * 0.2})`;
+      g.lineWidth = 1.2;
+      g.beginPath();
+      g.arc(cx, fy - 8, 11, 0, Math.PI * 2);
+      g.stroke();
+    }
+    if (st.pose !== 'dead') drawName(g, name, cx, fy - (fx.balloon ? 36 : 25), me);
   }
 
   drawDoors(g) {
@@ -435,23 +602,39 @@ export class Game {
     for (const d of this.stage.doors) {
       const x = d.x * TILE;
       const y = (d.y + 1) * TILE;
-      g.fillStyle = 'rgba(160,140,120,0.35)';
-      blob(g, x + 8, y - 15, 11, 17, d.x, 14, 0.04);
-      g.fill();
-      g.fillStyle = 'rgba(255,255,255,0.55)';
-      blob(g, x + 8, y - 14, 8, 14, d.x + 1, 14, 0.04);
-      g.fill();
-      g.font = '7px "Zen Maru Gothic", sans-serif';
-      g.textAlign = 'center';
-      g.fillStyle = 'rgba(70,64,72,0.85)';
-      g.fillText(d.stage.name, x + 8, y - 36);
-      g.fillStyle = 'rgba(200,150,120,0.9)';
-      g.fillText('★'.repeat(d.stage.level) + '☆'.repeat(Math.max(0, 5 - d.stage.level)), x + 8, y - 44);
-      // 入っている人の数
+      // 石のアーチと暗い入口
+      g.beginPath();
+      g.moveTo(x - 4, y);
+      g.lineTo(x - 4, y - 20);
+      g.arc(x + 8, y - 20, 12, Math.PI, 0);
+      g.lineTo(x + 20, y);
+      g.closePath();
+      fillInk(g, '#8d8f9c', 0.9);
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x, y - 19);
+      g.arc(x + 8, y - 19, 8, Math.PI, 0);
+      g.lineTo(x + 16, y);
+      g.closePath();
       const n = s.players.filter((p) => s.votes[p.id] === d.stage.id).length;
+      g.fillStyle = n ? '#2f6b45' : '#1c1d29';
+      g.fill();
+      // 看板（アーチの中）
+      g.textAlign = 'center';
+      g.fillStyle = '#ffc430';
+      g.font = `700 4.5px ${FONT}`;
+      g.fillText('★'.repeat(d.stage.level), x + 8, y - 19);
+      g.font = `800 6px ${FONT}`;
+      const name = d.stage.name;
+      const w = g.measureText(name).width + 6;
+      rrect(g, x + 8 - w / 2, y - 41, w, 10, 2);
+      fillInk(g, 'rgba(24,26,38,0.88)', 0.8);
+      g.fillStyle = '#ffffff';
+      g.fillText(name, x + 8, y - 33.6);
       if (n) {
-        g.fillStyle = 'rgba(120,160,120,0.9)';
-        g.fillText(`${n}人`, x + 8, y - 18);
+        g.fillStyle = '#9dff9d';
+        g.font = `900 7px ${FONT}`;
+        g.fillText(`${n}`, x + 8, y - 6);
       }
     }
   }
@@ -460,7 +643,7 @@ export class Game {
     const s = this.state;
     const type = s.holding[this.me.id];
     // マス目
-    g.strokeStyle = 'rgba(90,90,100,0.12)';
+    g.strokeStyle = 'rgba(255,255,255,0.22)';
     g.lineWidth = 0.5;
     g.beginPath();
     for (let x = 0; x <= COLS; x++) {
@@ -473,23 +656,30 @@ export class Game {
     }
     g.stroke();
     // 置けない場所（スタートとゴールのまわり）
-    g.fillStyle = 'rgba(201,123,116,0.14)';
+    g.fillStyle = 'rgba(230,60,60,0.2)';
     for (let y = 0; y < ROWS; y++) for (let x = 0; x < COLS; x++) if (inZone(this.stage, x, y)) g.fillRect(x * TILE, y * TILE, TILE, TILE);
     if (!type || this.place.sent || s.placed[this.me.id]) return;
     const pl = { type, x: this.place.x, y: this.place.y, rot: this.place.rot, uid: 999 };
     const ok = this.canPlaceNow();
     g.save();
-    g.globalAlpha = 0.75 + Math.sin(this.t * 0.15) * 0.15;
-    drawPart(g, pl, this.t);
+    g.globalAlpha = 0.8 + Math.sin(this.t * 0.15) * 0.15;
+    drawPart(g, pl, this.t, {});
     g.restore();
-    g.fillStyle = ok ? 'rgba(140,190,140,0.22)' : 'rgba(210,110,100,0.3)';
-    for (const [x, y] of partCells(pl)) g.fillRect(x * TILE, y * TILE, TILE, TILE);
-    if (PART_BY_ID[type].bomb) {
-      g.strokeStyle = 'rgba(210,110,100,0.6)';
-      g.lineWidth = 1;
+    g.fillStyle = ok ? 'rgba(90,230,140,0.28)' : 'rgba(240,70,60,0.35)';
+    g.strokeStyle = ok ? '#5ae68c' : '#f0463c';
+    g.lineWidth = 1;
+    for (const [x, y] of partCells(pl)) {
+      g.fillRect(x * TILE, y * TILE, TILE, TILE);
+      g.strokeRect(x * TILE + 0.5, y * TILE + 0.5, TILE - 1, TILE - 1);
+    }
+    const def = PART_BY_ID[type];
+    if (def.bomb) {
+      g.strokeStyle = 'rgba(240,70,60,0.8)';
+      g.setLineDash([3, 2]);
       g.beginPath();
-      g.arc(pl.x * TILE + 8, pl.y * TILE + 8, PART_BY_ID[type].bomb * TILE + 8, 0, Math.PI * 2);
+      g.arc(pl.x * TILE + 8, pl.y * TILE + 8, def.bomb * TILE + 8, 0, Math.PI * 2);
       g.stroke();
+      g.setLineDash([]);
     }
   }
 }

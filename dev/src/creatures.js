@@ -2,22 +2,30 @@
 import { blob, poly, hatch } from './draw.js';
 
 export const SPECIES = [
-  { id: 'cat', name: 'ネコ', body: '#e7bb8e', shade: '#b08a66', belly: '#f6e5cf', ears: 'cat', tail: true, stripe: 'rgba(190,140,100,0.55)' },
-  { id: 'dog', name: 'イヌ', body: '#d2b294', shade: '#9a7c60', belly: '#f1e3d3', ears: 'floppy', earColor: '#a98a6e', tail: true },
-  { id: 'rabbit', name: 'ウサギ', body: '#ece6e1', shade: '#b8ada6', belly: '#f6efec', ears: 'long', inner: '#e8c9c9' },
-  { id: 'frog', name: 'カエル', body: '#b7d3a0', shade: '#86a774', belly: '#e4eecb', eyes: 'top' },
-  { id: 'penguin', name: 'ペンギン', body: '#7b8499', shade: '#5c6478', belly: '#f4f1ea', beak: '#e8bb8a', wings: 'flipper' },
-  { id: 'octopus', name: 'タコ', body: '#e4a1a1', shade: '#b37878', belly: '#f0c3c0', legs: 'tentacle', spots: true },
-  { id: 'crab', name: 'カニ', body: '#de9a8a', shade: '#ad6d60', belly: '#f0c9bb', claws: true, eyes: 'stalk', wide: true },
-  { id: 'shark', name: 'サメ', body: '#a4b2c2', shade: '#7a8798', belly: '#eef1f4', fin: true, teeth: true },
-  { id: 'alien', name: 'ウチュウジン', body: '#bcd8a8', shade: '#86a774', belly: '#d7e8c8', eyes: 'alien', antenna: true },
-  { id: 'bigfoot', name: 'ビッグフット', body: '#a48a74', shade: '#7a6250', belly: '#c4ad96', fur: true, tall: true },
-  { id: 'mothman', name: 'モスマン', body: '#8d8796', shade: '#6a6474', belly: '#a9a3b2', eyes: 'red', wings: 'moth' },
-  { id: 'cyclops', name: 'ヒトツメ', body: '#bba7d6', shade: '#8f7aae', belly: '#ddd2ee', eyes: 'one', horn: true },
+  { id: 'cat', name: 'ネコ', body: '#f0a35a', shade: '#c77a35', belly: '#fde2bf', ears: 'cat', tail: true, stripe: '#c77a35' },
+  { id: 'dog', name: 'イヌ', body: '#d9b48c', shade: '#a98159', belly: '#f6e6d2', ears: 'floppy', earColor: '#8a6544', tail: true },
+  { id: 'rabbit', name: 'ウサギ', body: '#f3eeea', shade: '#c4b6ad', belly: '#ffffff', ears: 'long', inner: '#f2a7b3' },
+  { id: 'frog', name: 'カエル', body: '#7cc35b', shade: '#4f9439', belly: '#d9f0b4', eyes: 'top' },
+  { id: 'penguin', name: 'ペンギン', body: '#3e4a66', shade: '#28314a', belly: '#f7f5ee', beak: '#f4a93c', wings: 'flipper' },
+  { id: 'octopus', name: 'タコ', body: '#ec6f6f', shade: '#bd4a4f', belly: '#f7a7a0', legs: 'tentacle', spots: true },
+  { id: 'crab', name: 'カニ', body: '#e65c46', shade: '#b23d2e', belly: '#f7a28c', claws: true, eyes: 'stalk', wide: true },
+  { id: 'shark', name: 'サメ', body: '#7f97b0', shade: '#56708b', belly: '#f1f4f7', fin: true, teeth: true },
+  { id: 'alien', name: 'ウチュウジン', body: '#9ee07a', shade: '#62a947', belly: '#cdf2b5', eyes: 'alien', antenna: true },
+  { id: 'bigfoot', name: 'ビッグフット', body: '#8d6a4d', shade: '#5f4530', belly: '#b99878', fur: true, tall: true },
+  { id: 'mothman', name: 'モスマン', body: '#5e5a6e', shade: '#3d3a4a', belly: '#8b8699', eyes: 'red', wings: 'moth' },
+  { id: 'cyclops', name: 'ヒトツメ', body: '#a68ae0', shade: '#7559b8', belly: '#d9ccf5', eyes: 'one', horn: true },
+  { id: 'fox', name: 'キツネ', body: '#ea7a34', shade: '#b8541c', belly: '#fff4e6', ears: 'cat', tail: 'bushy', muzzle: true },
+  { id: 'bear', name: 'クマ', body: '#8a5a3c', shade: '#5f3c26', belly: '#c79a74', ears: 'round', wide: true },
+  { id: 'jelly', name: 'クラゲ', body: '#9fd3f0', shade: '#6aa9d0', belly: '#e1f4ff', legs: 'tentacle', dome: true, alpha: 0.88 },
+  { id: 'turtle', name: 'カメ', body: '#8fcf7a', shade: '#5b9a4a', belly: '#f0e6b8', shell: '#a87a45' },
+  { id: 'puffer', name: 'フグ', body: '#f2d36a', shade: '#c9a43a', belly: '#fff6d6', puff: true, wide: true },
+  { id: 'kappa', name: 'カッパ', body: '#5fb28e', shade: '#3d8466', belly: '#e9e2a6', dish: true, beak: '#f0c048', shell: '#6f8a4a' },
+  { id: 'chupa', name: 'チュパカブラ', body: '#7d8a7a', shade: '#55604f', belly: '#a9b3a3', eyes: 'red', backSpikes: true, teeth: true },
+  { id: 'tsuchi', name: 'ツチノコ', body: '#b49a62', shade: '#836c3e', belly: '#eadcb2', stripe: '#6e5932', wide: true, tongue: true },
 ];
 export const BY_SPECIES = Object.fromEntries(SPECIES.map((s) => [s.id, s]));
 
-const EYE = '#4a4248';
+const EYE = '#231e26';
 
 /**
  * @param st { pose:'idle'|'run'|'jump'|'fall'|'wall'|'crouch'|'dance'|'dead'|'punch', t, face, vx, vy, land(着地からのコマ) }
@@ -71,18 +79,21 @@ export function drawCreature(g, speciesId, x, y, st) {
   g.rotate(tilt);
 
   const cy = -H - 2.2; // 体の中心
-  // 影
-  g.save();
-  g.scale(1, 1);
-  g.fillStyle = 'rgba(80,70,70,0.12)';
-  if (pose !== 'dead') {
-    blob(g, 0, bob, W * 0.9, 1.4, 5, 10, 0.02);
-    g.fill();
-  }
-  g.restore();
 
   // ---- うしろの部品 ----
-  if (sp.tail) {
+  if (sp.tail === 'bushy') {
+    const wag = Math.sin(t * (pose === 'dance' ? 0.4 : 0.15)) * 0.25;
+    g.save();
+    g.translate(-W * 0.8, cy + 2);
+    g.rotate(-0.6 + wag);
+    g.fillStyle = sp.body;
+    blob(g, -4, 0, 5, 2.6, seed + 40, 12, 0.02);
+    g.fill();
+    g.fillStyle = sp.belly;
+    blob(g, -7.6, 0, 1.8, 1.6, seed + 41, 8, 0.02);
+    g.fill();
+    g.restore();
+  } else if (sp.tail) {
     g.strokeStyle = sp.body;
     g.lineWidth = 2;
     g.lineCap = 'round';
@@ -165,12 +176,67 @@ export function drawCreature(g, speciesId, x, y, st) {
   }
 
   // ---- 体 ----
+  if (sp.shell) {
+    g.fillStyle = sp.shell;
+    blob(g, -W * 0.45, cy - 0.5, W * 0.85, H * 0.95, seed + 70, 14, 0.02);
+    g.fill();
+    g.strokeStyle = 'rgba(0,0,0,0.25)';
+    g.lineWidth = 0.7;
+    g.beginPath();
+    g.moveTo(-W * 1.1, cy);
+    g.lineTo(-W * 0.2, cy - 1);
+    g.moveTo(-W * 0.65, cy - H * 0.8);
+    g.lineTo(-W * 0.6, cy + H * 0.8);
+    g.stroke();
+  }
+  if (sp.alpha) g.globalAlpha = sp.alpha;
   g.fillStyle = sp.body;
-  blob(g, 0, cy, W, H, seed, 18, 0.04);
+  blob(g, 0, sp.dome ? cy - 1 : cy, W, sp.dome ? H * 0.9 : H, seed, 18, 0.02);
   g.fill();
-  // かげ（左下に斜線）
-  blob(g, 0, cy, W, H, seed, 18, 0.04);
-  hatch(g, -W, cy - H, W * 0.9, H * 2, sp.shade, 2.4, 0.3, seed);
+  g.globalAlpha = 1;
+  if (sp.puff && pose !== 'dead') {
+    g.fillStyle = sp.shade;
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2;
+      const r1 = 1;
+      g.beginPath();
+      g.moveTo(Math.cos(a - 0.12) * W * r1, cy + Math.sin(a - 0.12) * H * r1);
+      g.lineTo(Math.cos(a) * (W + 2), cy + Math.sin(a) * (H + 2));
+      g.lineTo(Math.cos(a + 0.12) * W * r1, cy + Math.sin(a + 0.12) * H * r1);
+      g.fill();
+    }
+  }
+  if (sp.backSpikes) {
+    g.fillStyle = sp.shade;
+    for (let i = 0; i < 4; i++) {
+      const a = -Math.PI * 0.55 - i * 0.28;
+      const bx = Math.cos(a) * W;
+      const by = cy + Math.sin(a) * H;
+      poly(g, [
+        [bx - 1.2, by + 0.8],
+        [bx + Math.cos(a) * 3, by + Math.sin(a) * 3],
+        [bx + 1.2, by + 0.6],
+      ]);
+      g.fill();
+    }
+  }
+  // かげ（左下を平らに塗る）
+  g.save();
+  blob(g, 0, cy, W, H, seed, 18, 0.02);
+  g.clip();
+  g.fillStyle = sp.shade;
+  g.beginPath();
+  g.ellipse(-W * 0.55, cy + H * 0.55, W * 1.1, H * 0.95, 0.5, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = sp.body;
+  g.beginPath();
+  g.ellipse(W * 0.12, cy - H * 0.12, W * 0.92, H * 0.9, 0, 0, Math.PI * 2);
+  g.fill();
+  g.fillStyle = 'rgba(255,255,255,0.28)';
+  g.beginPath();
+  g.ellipse(W * 0.2, cy - H * 0.62, W * 0.45, H * 0.18, -0.2, 0, Math.PI * 2);
+  g.fill();
+  g.restore();
   // おなか
   g.fillStyle = sp.belly;
   blob(g, W * 0.18, cy + H * 0.22, W * 0.58, H * 0.56, seed + 3, 14, 0.05);
@@ -245,6 +311,25 @@ export function drawCreature(g, speciesId, x, y, st) {
       g.restore();
     }
   }
+  if (sp.ears === 'round') {
+    for (const ex of [-W * 0.55, W * 0.5]) {
+      g.fillStyle = sp.body;
+      blob(g, ex, top + 1, 2.2, 2.1, seed + ex, 10, 0.02);
+      g.fill();
+      g.fillStyle = sp.shade;
+      blob(g, ex, top + 1.2, 1.1, 1.1, seed + ex + 1, 8, 0.02);
+      g.fill();
+    }
+  }
+  if (sp.dish) {
+    g.fillStyle = '#e8f4f0';
+    g.beginPath();
+    g.ellipse(0, top + 0.6, W * 0.55, 1.4, 0, 0, Math.PI * 2);
+    g.fill();
+    g.strokeStyle = '#3e6b5b';
+    g.lineWidth = 0.6;
+    g.stroke();
+  }
   if (sp.antenna) {
     g.strokeStyle = sp.shade;
     g.lineWidth = 0.9;
@@ -296,6 +381,7 @@ export function drawCreature(g, speciesId, x, y, st) {
   const ey = cy - H * 0.22;
   const dead = pose === 'dead';
   const blink = !dead && (t + 40) % 260 < 7;
+  void hatch;
   const eye = (x0, y0, r = 0.95) => {
     if (dead) {
       g.strokeStyle = EYE;
@@ -308,13 +394,23 @@ export function drawCreature(g, speciesId, x, y, st) {
       g.stroke();
       return;
     }
-    g.fillStyle = EYE;
-    if (blink) g.fillRect(x0 - r, y0, r * 2, 0.5);
-    else {
-      blob(g, x0, y0, r * 0.9, r * 1.2, x0 * 10, 8, 0.04);
+    if (blink) {
+      g.fillStyle = EYE;
+      g.fillRect(x0 - r * 1.3, y0, r * 2.6, 0.6);
+    } else {
+      g.fillStyle = '#ffffff';
+      g.beginPath();
+      g.ellipse(x0, y0, r * 1.35, r * 1.6, 0, 0, Math.PI * 2);
       g.fill();
-      g.fillStyle = 'rgba(255,255,255,0.75)';
-      g.fillRect(x0 - r * 0.4, y0 - r * 0.6, r * 0.5, r * 0.5);
+      g.strokeStyle = EYE;
+      g.lineWidth = 0.45;
+      g.stroke();
+      g.fillStyle = EYE;
+      g.beginPath();
+      g.ellipse(x0 + r * 0.35, y0 + 0.1, r * 0.72, r * 0.95, 0, 0, Math.PI * 2);
+      g.fill();
+      g.fillStyle = '#ffffff';
+      g.fillRect(x0 + r * 0.25, y0 - r * 0.55, r * 0.4, r * 0.4);
     }
   };
   if (sp.eyes === 'top') {
@@ -367,6 +463,27 @@ export function drawCreature(g, speciesId, x, y, st) {
   } else {
     eye(ex - 0.8, ey);
     eye(ex + 2.8, ey);
+  }
+  if (sp.muzzle) {
+    g.fillStyle = sp.belly;
+    blob(g, W * 0.72, ey + 2.2, 2.6, 1.8, seed + 90, 10, 0.02);
+    g.fill();
+    g.fillStyle = EYE;
+    g.beginPath();
+    g.arc(W + 1.2, ey + 1.6, 0.8, 0, Math.PI * 2);
+    g.fill();
+  }
+  if (sp.tongue && !dead) {
+    g.strokeStyle = '#d8464a';
+    g.lineWidth = 0.6;
+    g.beginPath();
+    const fl = Math.sin(t * 0.3) > 0.3 ? 3 : 0.5;
+    g.moveTo(W - 0.5, ey + 2.6);
+    g.lineTo(W + fl, ey + 2.6);
+    g.lineTo(W + fl + 0.8, ey + 2);
+    g.moveTo(W + fl, ey + 2.6);
+    g.lineTo(W + fl + 0.8, ey + 3.2);
+    g.stroke();
   }
   if (sp.beak) {
     g.fillStyle = sp.beak;
@@ -424,4 +541,50 @@ export function poseOf(p) {
   }
   if (Math.abs(p.vx) > 0.3) return 'run';
   return 'idle';
+}
+
+// ---- 細い輪郭つきで描く（いったん別の画用紙に描いて、まわりを濃い色でふちどる） ----
+let paper = null;
+let ink = null;
+const BOX = 56; // ゲーム座標で何ドット四方の画用紙か
+export function drawCreatureInked(g, speciesId, x, y, st, inkColor = '#231e26') {
+  const m = g.getTransform();
+  const k = Math.max(1, Math.min(8, Math.hypot(m.a, m.b)));
+  const px = Math.ceil(BOX * k);
+  if (!paper) {
+    paper = document.createElement('canvas');
+    ink = document.createElement('canvas');
+  }
+  if (paper.width !== px) {
+    paper.width = paper.height = px;
+    ink.width = ink.height = px;
+  }
+  const a = paper.getContext('2d');
+  a.setTransform(1, 0, 0, 1, 0, 0);
+  a.clearRect(0, 0, px, px);
+  a.setTransform(k, 0, 0, k, 0, 0);
+  drawCreature(a, speciesId, BOX / 2, BOX * 0.72, st);
+  const b = ink.getContext('2d');
+  b.setTransform(1, 0, 0, 1, 0, 0);
+  b.globalCompositeOperation = 'source-over';
+  b.clearRect(0, 0, px, px);
+  b.drawImage(paper, 0, 0);
+  b.globalCompositeOperation = 'source-in';
+  b.fillStyle = inkColor;
+  b.fillRect(0, 0, px, px);
+  const ox = x - BOX / 2;
+  const oy = y - BOX * 0.72;
+  const d = 0.75;
+  for (const [dx, dy] of [
+    [d, 0],
+    [-d, 0],
+    [0, d],
+    [0, -d],
+    [d * 0.7, d * 0.7],
+    [-d * 0.7, d * 0.7],
+    [d * 0.7, -d * 0.7],
+    [-d * 0.7, -d * 0.7],
+  ])
+    g.drawImage(ink, ox + dx, oy + dy, BOX, BOX);
+  g.drawImage(paper, ox, oy, BOX, BOX);
 }

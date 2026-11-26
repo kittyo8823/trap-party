@@ -1,5 +1,5 @@
 // 画面の上に重ねる部分（部屋の情報・パーツ選び・設置のボタン・得点・優勝）と効果音
-import { SPECIES, BY_SPECIES, drawCreature } from './creatures.js';
+import { SPECIES, drawCreatureInked } from './creatures.js';
 import { PART_BY_ID, drawPartIcon } from './parts.js';
 import { TIME, PTS } from './room.js';
 
@@ -60,6 +60,11 @@ export function sfx(kind) {
   else if (kind === 'score') [392, 494, 587].forEach((f, i) => tone(f, 0.14, 'triangle', 0.07, 0, i * 0.08));
   else if (kind === 'count') tone(523, 0.1, 'sine', 0.08);
   else if (kind === 'go') tone(784, 0.25, 'sine', 0.1);
+  else if (kind === 'jump') tone(520, 0.07, 'square', 0.025, 260);
+  else if (kind === 'spring') tone(300, 0.18, 'triangle', 0.08, 600);
+  else if (kind === 'swing') tone(900, 0.06, 'sawtooth', 0.02, -600);
+  else if (kind === 'item') [660, 990].forEach((f, i) => tone(f, 0.1, 'square', 0.04, 0, i * 0.06));
+  else if (kind === 'boom') tone(120, 0.4, 'sawtooth', 0.12, -90);
   else if (kind === 'win') [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, 0.22, 'triangle', 0.1, 0, i * 0.13));
 }
 
@@ -71,7 +76,7 @@ export function creatureCanvas(sp, size = 44, pose = 'idle') {
   c.style.width = c.style.height = `${size}px`;
   const g = c.getContext('2d');
   g.scale((size * dpr) / 32, (size * dpr) / 32);
-  drawCreature(g, sp, 16, 28, { pose, t: 0, face: 1, land: 0 });
+  drawCreatureInked(g, sp, 16, 28, { pose, t: 0, face: 1, land: 0 });
   return c;
 }
 function partCanvas(type, size = 56) {
@@ -129,7 +134,7 @@ export function update(game, s) {
   else if (s.phase === 'place') placePanel(game, s, panel);
   else if (s.phase === 'score') scorePanel(game, s, panel);
   else if (s.phase === 'win') winPanel(game, s, panel);
-  else if (s.phase === 'race' && me.late) panel.append(el('div', 'note', '次のラウンドから参加します。見ていてね'));
+  else if (s.phase === 'race' && me.late) panel.append(el('div', 'note', '次のラウンドから参加'));
 }
 
 function topBar(game, s) {
@@ -146,7 +151,7 @@ function topBar(game, s) {
     list.append(chip);
   }
   top.append(list);
-  if (s.phase !== 'lobby') top.append(el('div', 'goalpt', `目標 ${s.settings.target}点`));
+  if (s.phase !== 'lobby') top.append(el('div', 'goalpt', `GOAL ${s.settings.target}pt`));
   timerEl = null;
   const tm = el('div', 'timer');
   top.append(tm);
@@ -169,49 +174,50 @@ export function frame(game) {
 function lobbyPanel(game, s, panel) {
   const isHost = game.room.isHost;
   const box = el('div', 'lobbybar');
-  const code = el('button', 'code', `部屋 <b>${esc(s.code)}</b> <small>招待</small>`);
+  const code = el('button', 'code', `ROOM <b>${esc(s.code)}</b> <small>招待</small>`);
   code.onclick = async () => {
     const url = `${location.origin}${location.pathname}?room=${s.code}`;
     try {
-      if (navigator.share) await navigator.share({ title: 'トラップパーティー', text: `部屋 ${s.code} で遊ぼう`, url });
+      if (navigator.share) await navigator.share({ title: 'トラップパーティー', text: `ルーム ${s.code}`, url });
       else {
         await navigator.clipboard.writeText(url);
-        toast('招待リンクをコピーしました');
+        toast('招待リンクをコピー');
       }
     } catch {
       /* やめた */
     }
   };
   box.append(code);
-  const sp = el('button', 'sbtn', 'キャラ');
+  const sp = el('button', 'sbtn', 'キャラ変更');
   sp.onclick = () => openSpecies(game);
   box.append(sp);
   if (isHost) {
-    const pu = el('button', `sbtn${s.settings.punch ? ' on' : ''}`, `パンチ ${s.settings.punch ? 'あり' : 'なし'}`);
+    const pu = el('button', `sbtn${s.settings.punch ? ' on' : ''}`, `パンチ ${s.settings.punch ? 'ON' : 'OFF'}`);
     pu.onclick = () => game.room.send({ type: 'settings', punch: !s.settings.punch });
-    const tg = el('button', 'sbtn', `目標 ${s.settings.target}点`);
+    const tg = el('button', 'sbtn', `目標 ${s.settings.target}pt`);
     tg.onclick = () => {
       const opts = [30, 60, 100];
       game.room.send({ type: 'settings', target: opts[(opts.indexOf(s.settings.target) + 1) % opts.length] });
     };
     box.append(pu, tg);
-  } else box.append(el('span', 'small', `パンチ ${s.settings.punch ? 'あり' : 'なし'}・目標 ${s.settings.target}点`));
+  } else box.append(el('span', 'small', `パンチ ${s.settings.punch ? 'ON' : 'OFF'} / 目標 ${s.settings.target}pt`));
   const out = el('button', 'sbtn quit', '退出');
   out.onclick = () => {
-    if (confirm(isHost ? '部屋を閉じますか？' : '部屋から出ますか？')) game.quit();
+    if (confirm(isHost ? 'ルームを閉じる？' : 'ルームから退出する？')) game.quit();
   };
   box.append(out);
-  panel.append(box);
   const n = s.players.length;
   const voted = s.players.filter((p) => s.votes[p.id]).length;
-  panel.append(el('div', 'hint', n < 2 ? '入口に入るとステージが決まります（ひとりでも遊べます）' : `入口に入ってステージを選ぼう（${voted}/${n}人）`));
+  const wrap = el('div', 'lobbywrap');
+  wrap.append(el('div', 'hint2', n < 2 ? 'ドアに入ってステージ選択（ソロ可）' : `ドアに入ってステージ選択 ${voted}/${n}`), box);
+  panel.append(wrap);
 }
 
 function openSpecies(game) {
   const cur = game.state.players.find((p) => p.id === game.me.id).species;
   const ov = el('div', 'modal');
   const card = el('div', 'card');
-  card.append(el('h3', '', 'キャラを選ぶ'));
+  card.append(el('h3', '', 'キャラクター'));
   card.append(
     speciesPicker(cur, (id) => {
       game.me.species = id;
@@ -234,7 +240,7 @@ function openSpecies(game) {
 
 function pickPanel(game, s, panel) {
   const mine = s.holding[game.me.id];
-  panel.append(el('h2', 'ttl', mine ? `${PART_BY_ID[mine].name} をとった！ みんなを待っています` : `ラウンド ${s.round}：パーツをひとつ選ぼう`));
+  panel.append(el('h2', 'ttl', mine ? `${PART_BY_ID[mine].name} を確保 ― 待機中` : `ROUND ${s.round} ― パーツを選べ`));
   const grid = el('div', 'box');
   for (const b of s.box) {
     const def = PART_BY_ID[b.type];
@@ -263,21 +269,21 @@ function placePanel(game, s, panel) {
   const done = s.placed[game.me.id] || game.place.sent;
   const waiting = s.players.filter((p) => !p.late && !s.placed[p.id]).length;
   if (!type || done) {
-    panel.append(el('div', 'note', `置きました。あと ${waiting} 人を待っています`));
+    panel.append(el('div', 'note', `設置完了 ― 残り ${waiting} 人`));
     return;
   }
   const def = PART_BY_ID[type];
   const bar = el('div', 'placebar');
-  bar.append(el('div', 'pname', `<b>${esc(def.name)}</b><small>${def.bomb ? '置いた所のまわりのパーツをこわす' : '画面をなぞって場所を決める'}</small>`));
+  bar.append(el('div', 'pname', `<b>${esc(def.name)}</b><small>${def.bomb ? '範囲内のパーツを破壊' : 'ドラッグで配置'}</small>`));
   const rot = el('button', 'pbtn', '↻ 回転');
   rot.disabled = !!def.noRot;
   rot.onclick = () => game.rotate();
-  const ok = el('button', 'pbtn go', def.bomb ? 'ばくはつ' : '置く');
+  const ok = el('button', 'pbtn go', def.bomb ? '起爆' : '設置');
   ok.onclick = () => {
     game.confirmPlace();
     sfx('place');
   };
-  const skip = el('button', 'pbtn sub', 'パス');
+  const skip = el('button', 'pbtn sub', 'スキップ');
   skip.onclick = () => {
     game.place.sent = true;
     game.room.send({ type: 'skip' });
@@ -286,13 +292,13 @@ function placePanel(game, s, panel) {
   panel.append(bar);
 }
 
-const CAT_COLOR = { goal: '#9cc59a', first: '#e8c77e', solo: '#d9a3c6', trap: '#d98f86', coin: '#e6cf6a' };
-const CAT_NAME = { goal: 'ゴール', first: '一番乗り', solo: 'ひとりだけ', trap: 'ワナ', coin: 'コイン' };
+const CAT_COLOR = { goal: '#4cc26a', first: '#f0a53a', solo: '#b46ee0', trap: '#e2453c', coin: '#f6c63c' };
+const CAT_NAME = { goal: 'ゴール', first: '一番乗り', solo: '単独ゴール', trap: 'トラップ', coin: 'コイン' };
 
 function scorePanel(game, s, panel) {
   const last = s.last || { pts: {}, verdict: 'ok' };
   const card = el('div', 'scorecard');
-  const head = last.verdict === 'easy' ? '全員ゴール！ かんたんすぎたので点なし' : last.verdict === 'hard' ? 'だれもゴールできず… 点なし' : `ラウンド ${s.round} の結果`;
+  const head = last.verdict === 'easy' ? '全員ゴール ― 簡単すぎ。ポイントなし' : last.verdict === 'hard' ? '全滅 ― ポイントなし' : `ROUND ${s.round} RESULT`;
   card.append(el('h2', `ttl v-${last.verdict}`, head));
   const target = s.settings.target;
   const rows = el('div', 'rows');
@@ -333,9 +339,9 @@ function winPanel(game, s, panel) {
   const card = el('div', 'wincard');
   if (w) {
     card.append(creatureCanvas(w.species, 96, 'dance'));
-    card.append(el('h2', '', `${esc(w.name)} の勝ち！`));
+    card.append(el('h2', '', `${esc(w.name)} WINS!`));
   }
-  card.append(el('div', 'small', 'まもなくロビーにもどります'));
+  card.append(el('div', 'small', 'まもなくロビーへ'));
   panel.append(card);
   sfx('win');
 }

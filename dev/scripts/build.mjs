@@ -19,12 +19,12 @@ const html = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<meta name="theme-color" content="#e9e5dc">
+<meta name="theme-color" content="#14161f">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>トラップパーティー</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@500;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+1p:wght@500;700;800;900&family=Dela+Gothic+One&display=swap" rel="stylesheet">
 <style>
 ${css}
 </style>
@@ -40,7 +40,7 @@ ${css}
 <div id="ui"><div id="top"></div><div id="panel"></div></div>
 <div id="title"></div>
 <div id="toast"></div>
-<div class="rotate"><div><b>↻</b>スマホを横向きにしてね</div></div>
+<div class="rotate"><div><b>↻</b>スマホを横向きに</div></div>
 ${mqtt ? `<script>\n${mqtt}\n</script>` : ''}
 <script>
 ${js}

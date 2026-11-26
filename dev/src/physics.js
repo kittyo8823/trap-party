@@ -82,7 +82,7 @@ export function step(b, input, world) {
     if (dir === -b.lockDir) dir = 0; // 壁キック直後は壁側に戻れない
   }
   const honey = b.groundType === 'honey' && b.onGround;
-  const max = (b.crouch ? P.crouchMax : P.runMax) * (mod.speed || 1) * (honey ? 0.45 : 1);
+  const max = (b.crouch ? P.crouchMax : P.runMax) * (mod.speed || 1) * (honey ? 0.45 : 1) * (b.boostT > 0 ? 1.7 : 1);
   const accel = b.onGround ? (ice ? 0.06 : P.accelGround) : P.accelAir;
   const fric = b.onGround ? (ice ? 0.02 : P.frictionGround) : P.frictionAir;
   if (dir) {
@@ -134,7 +134,7 @@ export function step(b, input, world) {
     if (touchingWall(world, b, 1) && (dir === 1 || b.vy > 0)) b.onWall = 1;
     else if (touchingWall(world, b, -1) && (dir === -1 || b.vy > 0)) b.onWall = -1;
   }
-  const fallMax = b.onWall && dir === b.onWall ? P.wallSlideMax : P.fallMax;
+  const fallMax = b.onWall && dir === b.onWall ? P.wallSlideMax : P.fallMax * (mod.fall || 1);
   if (b.vy > fallMax) b.vy = fallMax;
 
   moveX(b, world);
@@ -205,6 +205,7 @@ function moveY(b, world) {
 // 下からすり抜けられる足場：落ちているときに、足が足場の上にあるときだけ乗れる
 function onPlatform(world, b, d) {
   if (!world.platformAt) return false;
+  if (world.moverAt && world.moverAt(b, d)) return true;
   const feet = b.y + b.h;
   const x0 = Math.floor(b.x / TILE);
   const x1 = Math.floor((b.x + b.w - 0.001) / TILE);
