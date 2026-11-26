@@ -1,0 +1,20 @@
+:root { --ink: #1a1420; color-scheme: dark; }
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; height: 100%; background: #0e0b14; overflow: hidden; overscroll-behavior: none; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+body { font-family: 'DotGothic16', system-ui, sans-serif; color: #fff; }
+#stage { position: fixed; inset: 0; display: grid; place-items: center; }
+#game { image-rendering: pixelated; image-rendering: crisp-edges; width: min(100vw, calc(100dvh * 480 / 272)); height: auto; aspect-ratio: 480 / 272; background: #000; }
+#touch { position: fixed; inset: 0; z-index: 5; }
+.stick { position: absolute; left: 0; top: 0; bottom: 0; width: 50%; touch-action: none; }
+.stick-base { position: absolute; width: 96px; height: 96px; margin: -48px 0 0 -48px; border-radius: 50%; border: 2px solid rgba(255,255,255,0.18); left: 90px; top: calc(100% - 90px); opacity: 0.45; pointer-events: none; }
+.stick-base.on { opacity: 0.9; }
+.knob { position: absolute; left: 50%; top: 50%; width: 44px; height: 44px; margin: -22px 0 0 -22px; border-radius: 50%; background: rgba(255,255,255,0.35); border: 2px solid rgba(255,255,255,0.6); }
+.btn { position: absolute; display: grid; place-items: center; border-radius: 50%; border: 3px solid rgba(255,255,255,0.55); background: rgba(20,16,32,0.35); color: #fff; font: inherit; font-size: 14px; touch-action: none; }
+.btn.on { background: rgba(255,255,255,0.35); transform: scale(0.94); }
+.btn-jump { right: calc(24px + env(safe-area-inset-right)); bottom: 22px; width: 92px; height: 92px; font-size: 18px; border-color: #ffd23f; }
+.btn-punch { right: calc(128px + env(safe-area-inset-right)); bottom: 26px; width: 64px; height: 64px; }
+.btn-emote { right: calc(40px + env(safe-area-inset-right)); bottom: 126px; width: 56px; height: 56px; font-size: 12px; }
+.btn-next { right: calc(12px + env(safe-area-inset-right)); top: 10px; width: auto; height: auto; padding: 6px 10px; border-radius: 10px; font-size: 12px; }
+.rotate { display: none; position: fixed; inset: 0; z-index: 50; background: #0e0b14; place-content: center; text-align: center; padding: 24px; font-size: 18px; line-height: 1.6; }
+.rotate b { display: block; font-size: 42px; margin-bottom: 8px; }
+body.portrait .rotate { display: grid; }
