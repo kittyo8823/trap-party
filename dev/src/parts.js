@@ -1,7 +1,7 @@
 // パーツ（足場・ワナ・アイテム・道具）50種。マス単位で置き、90度ずつ回せる。
 // 見た目・名前はすべてオリジナル。動くパーツの位置はここの関数で決める（当たり判定と絵で同じものを使う）
 import { TILE } from './physics.js';
-import { hash, poly, rrect, fillInk, drawSpikes, drawPlankCell, PAL, INK } from './draw.js';
+import { hash, poly, rrect, fillInk, drawSpikes, drawPlankCell, PAL, INK, DETAIL } from './draw.js';
 
 /** マスの並びを回す（0:そのまま 1:右に90度 …） */
 export function rotCells(cells, rot) {
@@ -448,7 +448,7 @@ function drawCrumble(g, cells, st) {
     g.save();
     g.globalAlpha = 0.25;
     g.setLineDash([2, 2]);
-    g.strokeStyle = INK;
+    g.strokeStyle = DETAIL;
     for (const [x, y] of C(cells)) g.strokeRect(x + 1, y + 1, TILE - 2, TILE - 2);
     g.restore();
     return;
@@ -885,7 +885,7 @@ function drawClock(g, [x, y], t) {
   g.beginPath();
   g.arc(cx, cy, 5.2, 0, Math.PI * 2);
   g.stroke();
-  g.strokeStyle = INK;
+  g.strokeStyle = DETAIL;
   g.lineWidth = 0.9;
   g.beginPath();
   g.moveTo(cx, cy);
@@ -952,7 +952,7 @@ function drawShieldItem(g, [x, y], t) {
 function drawBalloon(g, [x, y], t) {
   const cx = x * TILE + 8;
   const cy = y * TILE + 6 + Math.sin(t * 0.06) * 1.5;
-  g.strokeStyle = INK;
+  g.strokeStyle = DETAIL;
   g.lineWidth = 0.5;
   g.beginPath();
   g.moveTo(cx, cy + 6);

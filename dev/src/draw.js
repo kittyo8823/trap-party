@@ -21,7 +21,9 @@ export function hash(a, b = 0, c = 0) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
-export const INK = '#2a2530';
+// 輪郭は使わない（INK は透明）。細かい線が必要なところは DETAIL
+export const INK = 'rgba(0,0,0,0)';
+export const DETAIL = '#4a4450';
 export const PAL = {
   text: '#ffffff',
   danger: '#5d6270',
@@ -103,15 +105,9 @@ export function rrect(g, x, y, w, h, r) {
   g.closePath();
 }
 /** 塗り＋細い輪郭 */
-export function fillInk(g, fill, lw = 0.8, ink = INK) {
+export function fillInk(g, fill) {
   g.fillStyle = fill;
   g.fill();
-  if (lw) {
-    g.strokeStyle = ink;
-    g.lineWidth = lw;
-    g.lineJoin = 'round';
-    g.stroke();
-  }
 }
 /** 互換用：影の斜線（今はうすい塗りで代用） */
 export function hatch(g, x, y, w, h, color, step = 4, alpha = 0.22) {
@@ -878,14 +874,19 @@ export function drawStartPad(g, x, y) {
 }
 
 // ---- 名前 ----
-export const FONT = '"M PLUS 1p", "Hiragino Sans", sans-serif';
+export const FONT = '"Yusei Magic", "Hiragino Maru Gothic ProN", sans-serif';
 export function drawName(g, text, x, y, me = false) {
-  g.font = `800 7px ${FONT}`;
+  g.font = `7px ${FONT}`;
   g.textAlign = 'center';
   const w = g.measureText(text).width;
-  g.fillStyle = me ? 'rgba(255,196,48,0.92)' : 'rgba(20,22,32,0.62)';
-  rrect(g, x - w / 2 - 3, y - 7, w + 6, 9, 2);
+  g.fillStyle = me ? 'rgba(242,193,78,0.95)' : 'rgba(246,240,226,0.88)';
+  poly(g, [
+    [x - w / 2 - 3.5, y - 7.2],
+    [x + w / 2 + 3, y - 7.6],
+    [x + w / 2 + 3.6, y + 1.8],
+    [x - w / 2 - 3, y + 2.2],
+  ]);
   g.fill();
-  g.fillStyle = me ? '#2a2530' : '#ffffff';
+  g.fillStyle = '#3b3338';
   g.fillText(text, x, y);
 }

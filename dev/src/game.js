@@ -1,7 +1,7 @@
 // ゲーム本体：場面（ロビー・パーツ選び・設置・レース・得点・優勝）ごとの動きと描画
 import { TILE, COLS, ROWS, VIEW_W, VIEW_H, P, newBody, step } from './physics.js';
 import { drawCreatureInked, poseOf } from './creatures.js';
-import { drawBackground, drawTerrain, drawLiquids, drawFlag, drawStartPad, drawName, setScale, rrect, fillInk, FONT, INK } from './draw.js';
+import { drawBackground, drawTerrain, drawLiquids, drawFlag, drawStartPad, drawName, setScale, rrect, fillInk, FONT, DETAIL } from './draw.js';
 import { drawPart, drawArrow, drawBeam, PART_BY_ID, partCells, moverPos } from './parts.js';
 import { LOBBY, STAGE_BY_ID, loadStage } from './stages.js';
 import { World, canPlace, inZone } from './world.js';
@@ -497,10 +497,9 @@ export class Game {
     g.textAlign = 'center';
     for (const f of this.fx.texts) {
       g.globalAlpha = Math.min(1, (70 - f.t) / 20);
-      g.font = `900 8px ${FONT}`;
-      g.lineWidth = 2.5;
-      g.strokeStyle = INK;
-      g.strokeText(f.text, f.x, f.y - f.t * 0.3);
+      g.font = `9px ${FONT}`;
+      g.fillStyle = 'rgba(40,30,40,0.45)';
+      g.fillText(f.text, f.x + 0.8, f.y - f.t * 0.3 + 0.9);
       g.fillStyle = f.color;
       g.fillText(f.text, f.x, f.y - f.t * 0.3);
     }
@@ -523,12 +522,11 @@ export class Game {
       g.translate(VIEW_W / 2, VIEW_H / 2);
       g.scale(1.4 - k * 0.4, 1.4 - k * 0.4);
       g.globalAlpha = left > 0 ? 1 : 1 - k;
-      g.font = `900 52px ${FONT}`;
+      g.font = `56px ${FONT}`;
       g.textAlign = 'center';
       g.textBaseline = 'middle';
-      g.lineWidth = 7;
-      g.strokeStyle = INK;
-      g.strokeText(txt, 0, 0);
+      g.fillStyle = 'rgba(40,30,40,0.4)';
+      g.fillText(txt, 3, 4);
       g.fillStyle = left > 0 ? '#ffffff' : '#ffd23f';
       g.fillText(txt, 0, 0);
       g.restore();
@@ -561,7 +559,7 @@ export class Game {
       g.fill();
     }
     if (fx.balloon) {
-      g.strokeStyle = INK;
+      g.strokeStyle = DETAIL;
       g.lineWidth = 0.5;
       g.beginPath();
       g.moveTo(cx, fy - 12);
@@ -578,7 +576,7 @@ export class Game {
     drawCreatureInked(g, sp, cx, fy, st);
     if (fx.wings) {
       g.fillStyle = '#ffffff';
-      g.strokeStyle = INK;
+      g.strokeStyle = 'rgba(0,0,0,0)';
       g.lineWidth = 0.6;
       for (let i = 0; i < Math.min(3, fx.wings); i++) {
         g.beginPath();
@@ -622,18 +620,18 @@ export class Game {
       // 看板（アーチの中）
       g.textAlign = 'center';
       g.fillStyle = '#ffc430';
-      g.font = `700 4.5px ${FONT}`;
+      g.font = `4.5px ${FONT}`;
       g.fillText('★'.repeat(d.stage.level), x + 8, y - 19);
-      g.font = `800 6px ${FONT}`;
+      g.font = `6px ${FONT}`;
       const name = d.stage.name;
       const w = g.measureText(name).width + 6;
       rrect(g, x + 8 - w / 2, y - 41, w, 10, 2);
-      fillInk(g, 'rgba(24,26,38,0.88)', 0.8);
-      g.fillStyle = '#ffffff';
+      fillInk(g, 'rgba(246,240,226,0.92)');
+      g.fillStyle = '#3b3338';
       g.fillText(name, x + 8, y - 33.6);
       if (n) {
         g.fillStyle = '#9dff9d';
-        g.font = `900 7px ${FONT}`;
+        g.font = `7px ${FONT}`;
         g.fillText(`${n}`, x + 8, y - 6);
       }
     }

@@ -53,7 +53,7 @@ function title(msg) {
   const card = document.createElement('div');
   card.className = 'tcard';
   card.innerHTML = `
-    <h1>TRAP PARTY<small>トラップパーティー</small></h1>
+    <h1><span>TRAP PARTY</span><small>トラップパーティー</small></h1>
     <p class="sub">罠を仕掛けて、ゴールを奪え ― 2〜4人オンライン</p>
     <label class="row">プレイヤー名 <input id="nm" maxlength="8" placeholder="8文字まで" value=""></label>
     <div class="spwrap"></div>

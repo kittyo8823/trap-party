@@ -402,9 +402,6 @@ export function drawCreature(g, speciesId, x, y, st) {
       g.beginPath();
       g.ellipse(x0, y0, r * 1.35, r * 1.6, 0, 0, Math.PI * 2);
       g.fill();
-      g.strokeStyle = EYE;
-      g.lineWidth = 0.45;
-      g.stroke();
       g.fillStyle = EYE;
       g.beginPath();
       g.ellipse(x0 + r * 0.35, y0 + 0.1, r * 0.72, r * 0.95, 0, 0, Math.PI * 2);
@@ -564,27 +561,10 @@ export function drawCreatureInked(g, speciesId, x, y, st, inkColor = '#231e26') 
   a.clearRect(0, 0, px, px);
   a.setTransform(k, 0, 0, k, 0, 0);
   drawCreature(a, speciesId, BOX / 2, BOX * 0.72, st);
-  const b = ink.getContext('2d');
-  b.setTransform(1, 0, 0, 1, 0, 0);
-  b.globalCompositeOperation = 'source-over';
-  b.clearRect(0, 0, px, px);
-  b.drawImage(paper, 0, 0);
-  b.globalCompositeOperation = 'source-in';
-  b.fillStyle = inkColor;
-  b.fillRect(0, 0, px, px);
+  // 輪郭はつけない（紙に描いたものをそのまま貼る）
+  void ink;
+  void inkColor;
   const ox = x - BOX / 2;
   const oy = y - BOX * 0.72;
-  const d = 0.75;
-  for (const [dx, dy] of [
-    [d, 0],
-    [-d, 0],
-    [0, d],
-    [0, -d],
-    [d * 0.7, d * 0.7],
-    [-d * 0.7, d * 0.7],
-    [d * 0.7, -d * 0.7],
-    [-d * 0.7, -d * 0.7],
-  ])
-    g.drawImage(ink, ox + dx, oy + dy, BOX, BOX);
   g.drawImage(paper, ox, oy, BOX, BOX);
 }
