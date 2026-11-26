@@ -160,3 +160,15 @@ canvas.cr, canvas.pc { display: block; }
 .timer:empty + .mbtn { margin-left: auto; }
 .mbtn.off { opacity: 0.45; text-decoration: line-through; }
 .tcard .mbtn { position: absolute; right: 10px; top: 10px; }
+
+/* ---- パーツ選び：ほかの人の手 ---- */
+#hands { position: absolute; inset: 0; pointer-events: none; z-index: 3; }
+.hand { position: absolute; left: 0; top: 0; margin: -4px 0 0 -12px; transition: transform 0.07s linear; filter: drop-shadow(2px 3px 0 rgba(40,30,30,0.3)); }
+.hand svg { display: block; fill: var(--pc); transform: rotate(-12deg); transition: transform 0.1s; }
+.hand.grab svg { transform: rotate(-12deg) scale(0.82); }
+.hand span { position: absolute; left: 26px; top: 30px; font-size: 11px; white-space: nowrap; padding: 0 6px; background: var(--pc); border-radius: 8px 3px 7px 4px / 4px 7px 3px 8px; color: var(--ink); }
+.pcard { --hv: transparent; }
+.pcard::before { box-shadow: 2px 3px 0 rgba(40,30,30,0.18), 0 0 0 4px var(--hv); }
+.pcard.taken::before { background-color: color-mix(in srgb, var(--pc, #ccc) 45%, var(--paper)); }
+.pcard.just { animation: grabbed 0.45s ease-out; }
+@keyframes grabbed { 0% { transform: scale(1.18) rotate(4deg); } 60% { transform: scale(0.95) rotate(-2deg); } 100% { } }

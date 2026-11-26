@@ -38,7 +38,7 @@ ${css}
   <button class="btn btn-punch" data-btn="punch">パンチ</button>
   <button class="btn btn-emote" data-btn="emote">アピール</button>
 </div>
-<div id="ui"><div id="top"></div><div id="panel"></div></div>
+<div id="ui"><div id="top"></div><div id="panel"></div><div id="hands"></div></div>
 <div id="title"></div>
 <div id="toast"></div>
 <div class="rotate"><div><b>↻</b>スマホを横向きに</div></div>

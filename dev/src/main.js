@@ -152,6 +152,7 @@ function start(room) {
     if (room.isHost) room.close();
     else room.leave();
   });
+  UI.bindCursor(game);
   window.__game = game; // テスト用
   const loop = () => {
     UI.frame(game);

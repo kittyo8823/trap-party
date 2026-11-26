@@ -53,6 +53,12 @@ try {
   await waitPhase(host, 'pick');
   await waitPhase(g1, 'pick');
   await host.waitForTimeout(400);
+  // たろうが手を2枚目のカードの上へ動かす → ホストの画面にたろうの手が見える
+  const c2 = await g1.$eval('.pcard:nth-child(2)', (e) => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; });
+  await g1.mouse.move(c2[0] - 120, c2[1] + 60);
+  await g1.mouse.move(c2[0], c2[1], { steps: 8 });
+  await host.waitForTimeout(500);
+  console.log('hands on host', await host.$$eval('.hand', (h) => h.map((x) => x.textContent)));
   await shot(host, 'e04-pick');
   await host.click('.pcard:not([disabled])');
   await host.waitForTimeout(400);

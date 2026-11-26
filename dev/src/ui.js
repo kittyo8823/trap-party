@@ -172,6 +172,7 @@ function topBar(game, s) {
 
 /** 残り時間（main の rAF から呼ぶ） */
 export function frame(game) {
+  drawHands(game);
   const s = game.state;
   const tm = document.querySelector('#top .timer');
   if (!s || !tm) return;
@@ -251,13 +252,82 @@ function openSpecies(game) {
   document.body.append(ov);
 }
 
+const seenTaken = new Set();
+const COLORS = ['#f2c14e', '#6fb3e0', '#ec8fb0', '#8fcf7a'];
+export function playerColor(s, id) {
+  const i = s.players.findIndex((p) => p.id === id);
+  return COLORS[(i < 0 ? 0 : i) % COLORS.length];
+}
+
+// ---- ほかの人の手（パーツ選びのとき） ----
+const hands = new Map(); // id -> 要素
+function drawHands(game) {
+  const s = game.state;
+  const layer = document.getElementById('hands');
+  const box = document.getElementById('pickbox');
+  const show = s && s.phase === 'pick' && box;
+  const now = performance.now();
+  const alive = new Set();
+  if (box) for (const k of box.children) k.style.removeProperty('--hv');
+  if (show) {
+    const r = box.getBoundingClientRect();
+    for (const [id, c] of game.cursors) {
+      const p = s.players.find((q) => q.id === id);
+      if (!p || id === game.me.id || c.seq !== s.seq || now - c.seen > 4000) continue;
+      alive.add(id);
+      let h = hands.get(id);
+      if (!h) {
+        h = el('div', 'hand');
+        h.innerHTML = `<svg viewBox="0 0 40 44" width="34" height="38"><path d="M14 4c2.4 0 4 1.7 4 4v12l2-1c2-.8 4 .3 4.4 2.2l.6-.3c2-.8 4 .3 4.3 2.2l.7-.2c2.2-.5 4 1 4 3.2V34c0 5-4 9-9 9h-6c-3.4 0-6.4-1.8-8-4.7L4 28c-1-1.8-.3-4 1.6-4.8 1.6-.7 3.4 0 4.3 1.4l.1.2V8c0-2.3 1.6-4 4-4z"/></svg><span></span>`;
+        layer.append(h);
+        hands.set(id, h);
+      }
+      const x = r.left + c.fx * r.width;
+      const y = r.top + c.fy * r.height;
+      h.style.setProperty('--pc', playerColor(s, id));
+      h.querySelector('span').textContent = p.name;
+      h.style.transform = `translate(${x}px, ${y}px)`;
+      h.classList.toggle('grab', now - c.down < 250);
+      // 手が乗っているカードをその人の色でふちどる
+      for (const k of box.children) {
+        const q = k.getBoundingClientRect();
+        if (!k.disabled && x > q.left && x < q.right && y > q.top && y < q.bottom) k.style.setProperty('--hv', playerColor(s, id));
+      }
+    }
+  }
+  for (const [id, h] of hands)
+    if (!alive.has(id)) {
+      h.remove();
+      hands.delete(id);
+    }
+}
+
+/** 自分の指・マウスの位置（パーツの箱に対する割合）を覚えておく */
+export function bindCursor(game) {
+  const at = (e, down) => {
+    const s = game.state;
+    const box = document.getElementById('pickbox');
+    if (!s || s.phase !== 'pick' || !box) return;
+    const r = box.getBoundingClientRect();
+    game.myCursor = { fx: (e.clientX - r.left) / r.width, fy: (e.clientY - r.top) / r.height, down: down ? performance.now() : game.myCursor ? game.myCursor.down : 0, changed: true };
+  };
+  addEventListener('pointermove', (e) => at(e, false), { passive: true });
+  addEventListener('pointerdown', (e) => at(e, true), { passive: true });
+}
+
 function pickPanel(game, s, panel) {
   const mine = s.holding[game.me.id];
-  panel.append(el('h2', 'ttl', mine ? `${PART_BY_ID[mine].name} を確保 ― 待機中` : `ROUND ${s.round} ― パーツを選べ`));
+  panel.append(el('h2', 'ttl', mine ? `${PART_BY_ID[mine].name} を確保 ― 待機中` : `ROUND ${s.round} ― 早い者勝ち！パーツを奪え`));
   const grid = el('div', 'box');
+  grid.id = 'pickbox';
   for (const b of s.box) {
     const def = PART_BY_ID[b.type];
-    const card = el('button', `pcard cat-${def.cat}${b.by ? ' taken' : ''}${b.by === game.me.id ? ' mine' : ''}`);
+    const fresh = b.by && !seenTaken.has(`${s.seq}:${b.slot}`);
+    if (b.by) seenTaken.add(`${s.seq}:${b.slot}`);
+    const card = el('button', `pcard cat-${def.cat}${b.by ? ' taken' : ''}${b.by === game.me.id ? ' mine' : ''}${fresh ? ' just' : ''}`);
+    card.dataset.slot = b.slot;
+    if (b.by) card.style.setProperty('--pc', playerColor(s, b.by));
+    if (fresh && b.by !== game.me.id) sfx('swing');
     card.append(partCanvas(b.type, 54), el('b', '', esc(def.name)), el('small', '', def.cat));
     if (b.by) {
       const who = s.players.find((p) => p.id === b.by);

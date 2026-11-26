@@ -22,6 +22,8 @@ export class Game {
     this.me = room.me;
     this.state = null;
     this.others = new Map(); // id -> 見えている姿
+    this.cursors = new Map(); // id -> パーツ選びの手の位置
+    this.myCursor = null;
     this.t = 0;
     this.seq = -1;
     this.stage = lobbyStage;
@@ -242,6 +244,13 @@ export class Game {
         this.world.triggerIcicles(bodies, this.rt);
       }
     } else this.world.rt = this.t;
+    // パーツ選び：自分の手の位置を送る（1秒に15回まで、動いたときだけ）
+    if (ph === 'pick' && this.myCursor && this.myCursor.changed && this.t - this.lastSend >= 4) {
+      this.lastSend = this.t;
+      const c = this.myCursor;
+      c.changed = false;
+      this.room.sendPos({ s: s.seq, cur: [+c.fx.toFixed(3), +c.fy.toFixed(3), performance.now() - c.down < 200 ? 1 : 0] });
+    }
     // 位置を送る（ロビーとレース中）
     if ((ph === 'lobby' || ph === 'race') && this.t - this.lastSend >= 4) {
       this.lastSend = this.t;
@@ -458,6 +467,11 @@ export class Game {
 
   // ---- 通信 ----
   gotPos(m) {
+    if (m.cur) {
+      const prev = this.cursors.get(m.id);
+      this.cursors.set(m.id, { fx: m.cur[0], fy: m.cur[1], seq: m.s, seen: performance.now(), down: m.cur[2] ? performance.now() : prev ? prev.down : 0 });
+      return;
+    }
     let o = this.others.get(m.id);
     if (!o) {
       o = { x: m.x, y: m.y, tx: m.x, ty: m.y, vx: 0, vy: 0, t: 0, land: 0 };
