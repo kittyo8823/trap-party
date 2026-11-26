@@ -478,13 +478,14 @@ function buildBackground(theme) {
 }
 
 /** 背景。camX：見ている人の位置（0〜480）。手前の層ほどずれて奥行きが出る */
-export function drawBackground(g, theme, kx = 0) {
+export function drawBackground(g, theme, kx = 0, dropY = 0) {
   if (bgKey !== theme || !bgLayers) {
     bgKey = theme;
     bgLayers = buildBackground(theme);
   }
   const k = Math.max(-1, Math.min(1, kx));
-  for (const L of bgLayers) g.drawImage(L.c, -PAD - k * PAD * L.d, 0, VIEW_W + PAD * 2, VIEW_H);
+  // dropY：高い所にいるほど遠くの景色が下に下がる（縦の奥行き）
+  for (const L of bgLayers) g.drawImage(L.c, -PAD - k * PAD * L.d, dropY * (L.d ? 0.4 + L.d : 0), VIEW_W + PAD * 2, VIEW_H);
 }
 
 // ---- 地形 ----

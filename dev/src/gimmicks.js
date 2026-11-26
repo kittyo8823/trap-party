@@ -130,11 +130,11 @@ export function drawGimmicksBack(g, gims, t) {
       poly(g, [
         [gm.cx * T - 3, gm.cy * T],
         [gm.cx * T + 3, gm.cy * T],
-        [gm.cx * T + gm.r * T * 0.6, (gm.cy + gm.r + 4) * T],
-        [gm.cx * T + gm.r * T * 0.6 - 6, (gm.cy + gm.r + 4) * T],
+        [gm.cx * T + gm.r * T * 0.75, (gm.cy + gm.r + 12) * T],
+        [gm.cx * T + gm.r * T * 0.75 - 6, (gm.cy + gm.r + 12) * T],
         [gm.cx * T, gm.cy * T + 12],
-        [gm.cx * T - gm.r * T * 0.6 + 6, (gm.cy + gm.r + 4) * T],
-        [gm.cx * T - gm.r * T * 0.6, (gm.cy + gm.r + 4) * T],
+        [gm.cx * T - gm.r * T * 0.75 + 6, (gm.cy + gm.r + 12) * T],
+        [gm.cx * T - gm.r * T * 0.75, (gm.cy + gm.r + 12) * T],
       ]);
       g.fill();
       g.strokeStyle = 'rgba(150,110,80,0.8)';
@@ -188,6 +188,11 @@ export function drawGimmicksBack(g, gims, t) {
       const y1 = Math.max(gm.y0, gm.y1) * T;
       if (y0 === y1) g.fillRect(x0, y0 - 2, x1 - x0, 4);
       else g.fillRect(x0 - 2, y0, 4, y1 - y0);
+    } else if (gm.type === 'roller' && gm.track) {
+      g.fillStyle = '#5b4e44';
+      const y = gm.y * T;
+      g.fillRect(Math.min(gm.x0, gm.x1) * T, y, Math.abs(gm.x1 - gm.x0) * T, 2.5);
+      for (let x = Math.min(gm.x0, gm.x1) * T; x < Math.max(gm.x0, gm.x1) * T; x += 10) g.fillRect(x, y + 2, 5, 3);
     } else if (gm.type === 'orbit') {
       g.strokeStyle = 'rgba(200,190,255,0.12)';
       g.lineWidth = 1;

@@ -33,7 +33,32 @@ const orient = () => document.body.classList.toggle('portrait', innerHeight > in
 addEventListener('resize', orient);
 orient();
 // iOS で拡大されないように
-document.addEventListener('gesturestart', (e) => e.preventDefault());
+for (const ev of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(ev, (e) => e.preventDefault());
+// ダブルタップで拡大されないように（2回目のタップの既定の動きを止める。文字入力は除く）
+let lastTouch = 0;
+document.addEventListener(
+  'touchend',
+  (e) => {
+    const now = Date.now();
+    if (now - lastTouch < 350 && !(e.target instanceof HTMLInputElement)) {
+      e.preventDefault();
+      // 止めるとクリックも起きないので、ボタンなら自分で押す（すばやい2回押しも効くように）
+      const b = e.target.closest && e.target.closest('button, .pcard');
+      if (b && !b.disabled) b.click();
+    }
+    lastTouch = now;
+  },
+  { passive: false },
+);
+document.addEventListener('dblclick', (e) => e.preventDefault(), { passive: false });
+// 2本指で広げる拡大も止める
+document.addEventListener(
+  'touchmove',
+  (e) => {
+    if (e.touches.length > 1 && e.scale !== undefined && e.scale !== 1) e.preventDefault();
+  },
+  { passive: false },
+);
 addEventListener('pointerdown', () => UI.unlockAudio(), { once: true });
 
 const me = {

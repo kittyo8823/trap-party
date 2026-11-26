@@ -102,6 +102,12 @@ export class Game {
     let w = fullW;
     let cx = SW / 2;
     let cy = SH / 2;
+    if (ph === 'place' && s.holding[this.me.id] && !this.place.sent && !s.placed[this.me.id] && fullW > 40 * TILE) {
+      // 大きいステージでは、置くパーツのまわりを少し寄って映す（端までなぞるとついてくる）
+      w = 40 * TILE;
+      cx = (this.place.x + 1) * TILE;
+      cy = (this.place.y + 1) * TILE;
+    }
     if (box) {
       const x0 = box.x0 - 7 * TILE;
       const x1 = box.x1 + 7 * TILE;
@@ -537,7 +543,10 @@ export class Game {
     const racing = s && s.phase === 'race';
     const rt = racing ? this.rt : this.t;
     const cam = this.cam;
-    drawBackground(g, stage.def.theme, ((cam.x + cam.w / 2) / (stage.cols * TILE)) * 2 - 1);
+    const SHp = stage.rows * TILE;
+    const viewH = cam.w * (VIEW_H / VIEW_W);
+    const up = SHp > viewH ? 1 - Math.max(0, Math.min(1, cam.y / (SHp - viewH))) : 0;
+    drawBackground(g, stage.def.theme, ((cam.x + cam.w / 2) / (stage.cols * TILE)) * 2 - 1, up * Math.min(160, (SHp - viewH) * 0.35));
     // ここからステージの座標（カメラ）
     g.save();
     const z = VIEW_W / cam.w;
